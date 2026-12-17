@@ -36,6 +36,7 @@ import pandas as pd
 from sklearn.preprocessing import LabelEncoder
 
 import src.config as config
+from src.severity import HIGH_SEVERITY_ATTACK_TYPES, assign_offline_severity
 
 logger = logging.getLogger(__name__)
 
@@ -56,30 +57,16 @@ ALERT_COLUMNS: List[str] = [
 # ---------------------------------------------------------------------------
 # Severity classification (design.md Severity Mapping table)
 # ---------------------------------------------------------------------------
-_HIGH_SEVERITY_ATTACK_TYPES = frozenset(
-    {"DDoS", "DoS Slowloris", "DoS Slowhttptest", "DoS Hulk", "DoS GoldenEye"}
-)
+_HIGH_SEVERITY_ATTACK_TYPES = HIGH_SEVERITY_ATTACK_TYPES
 
 
 def _assign_severity(attack_type: str, rule_alert: str) -> str:
     """
     Determine alert severity from attack_type and rule_alert.
 
-    Priority: High → Medium → Low.
-
-    Parameters:
-        attack_type (str): ML-decoded class name (or rule label for Rule-only alerts).
-        rule_alert  (str): Rule_Engine label for this flow (may be "Normal").
-
-    Returns:
-        str: One of "High", "Medium", "Low".
+    Delegates to the shared src.severity.assign_offline_severity mapping.
     """
-    if attack_type in _HIGH_SEVERITY_ATTACK_TYPES or rule_alert == "Potential SYN Scan":
-        return "High"
-    if ("PortScan" in attack_type or "Brute Force" in attack_type
-            or rule_alert == "High Packet Rate"):
-        return "Medium"
-    return "Low"
+    return assign_offline_severity(attack_type, rule_alert)
 
 
 class Alert_Manager:

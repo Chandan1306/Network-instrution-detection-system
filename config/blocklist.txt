@@ -1,0 +1,5 @@
+# AEGIS NIDS Local Threat Intelligence Blocklist
+# One IPv4/IPv6 address, CIDR range, or domain per line.
+# Optional category suffix after '#': e.g. 203.0.113.99 # Test C2 Indicator
+203.0.113.99 # Test Threat-Intel Indicator (RFC 5737)
+malware-test.invalid # Test Malicious Domain

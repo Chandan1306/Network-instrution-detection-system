@@ -23,18 +23,22 @@ are used (Requirement 10.4).
 """
 
 import logging
-from typing import List
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 
 import src.config as config
+from src.settings import is_private_or_local_ip
 
 logger = logging.getLogger(__name__)
 
 
 class Rule_Engine:
     """Applies fixed-priority threshold rules to a test-set DataFrame."""
+
+    def __init__(self, thresholds: Optional[Dict[str, Any]] = None) -> None:
+        self._thresholds = dict(thresholds) if thresholds is not None else None
 
     def apply_rules(self, df: pd.DataFrame) -> pd.DataFrame:
         """
@@ -86,34 +90,49 @@ class Rule_Engine:
         #         row, rule 1 is the final winner — without any branching per
         #         row, which keeps the code vectorised and fast.
         # ------------------------------------------------------------------
+        th = self._thresholds or {}
+        max_dur = float(th.get("max_flow_duration", config.MAX_FLOW_DURATION))
+        high_bps = float(th.get("high_traffic_bytes_per_sec", config.HIGH_TRAFFIC_BYTES_PER_SEC))
+        high_pps = float(th.get("high_packet_rate", config.HIGH_PACKET_RATE))
+        syn_thresh = float(th.get("syn_flag_threshold", config.SYN_FLAG_THRESHOLD))
+        short_dur = float(th.get("short_duration_threshold", config.SHORT_DURATION_THRESHOLD))
+        sens_ports = th.get("sensitive_ports", config.SENSITIVE_PORTS)
+        ignore_priv_ports = bool(th.get("ignore_private_sensitive_ports", False))
+
         rule_alert = pd.Series("Normal", index=result.index, dtype=object)
 
         # -- Rule 5: Sensitive Port Access (Requirement 4.6) ---------------
-        mask_rule5 = result["Destination Port"].isin(config.SENSITIVE_PORTS)
+        mask_rule5 = result["Destination Port"].isin(sens_ports)
+        if ignore_priv_ports and "Source IP" in result.columns and "Destination IP" in result.columns:
+            non_local_mask = ~(
+                result["Source IP"].map(is_private_or_local_ip)
+                & result["Destination IP"].map(is_private_or_local_ip)
+            )
+            mask_rule5 = mask_rule5 & non_local_mask
         rule_alert[mask_rule5] = "Sensitive Port Access"
 
         # -- Rule 4: Potential SYN Scan (Requirement 4.5) ------------------
         mask_rule4 = (
-            (result["SYN Flag Count"] > config.SYN_FLAG_THRESHOLD) &
-            (result["Flow Duration"] < config.SHORT_DURATION_THRESHOLD)
+            (result["SYN Flag Count"] > syn_thresh) &
+            (result["Flow Duration"] < short_dur)
         )
         rule_alert[mask_rule4] = "Potential SYN Scan"
 
         # -- Rule 3: High Packet Rate (Requirement 4.4) --------------------
         mask_rule3 = (
-            (result["Fwd Packets/s"] > config.HIGH_PACKET_RATE) |
-            (result["Bwd Packets/s"] > config.HIGH_PACKET_RATE)
+            (result["Fwd Packets/s"] > high_pps) |
+            (result["Bwd Packets/s"] > high_pps)
         )
         rule_alert[mask_rule3] = "High Packet Rate"
 
         # -- Rule 2: High Traffic Volume (Requirement 4.3) -----------------
-        mask_rule2 = result["Flow Bytes/s"] > config.HIGH_TRAFFIC_BYTES_PER_SEC
+        mask_rule2 = result["Flow Bytes/s"] > high_bps
         rule_alert[mask_rule2] = "High Traffic Volume"
 
         # -- Rule 1: Anomalous Duration (Requirement 4.2) ------------------
         mask_rule1 = (
             (result["Flow Duration"] < 0) |
-            (result["Flow Duration"] > config.MAX_FLOW_DURATION)
+            (result["Flow Duration"] > max_dur)
         )
         rule_alert[mask_rule1] = "Anomalous Duration"
 

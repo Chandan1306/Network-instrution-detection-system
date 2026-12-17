@@ -343,14 +343,25 @@ if _pcap_file is not None:
                 try:
                     from src.live.inference import Live_Inferencer
                     _inf = Live_Inferencer(min_packets=1)
+                    _ml_results = _inf.predict_batch(_snap)
+                    # Attach per-flow ML consensus/highest-risk prediction to _snap
+                    _flow_ml_map = {}
+                    for _p in _ml_results:
+                        _prev = _flow_ml_map.get(_p.flow_key)
+                        if _prev is None or (_p.is_attack and not _prev.is_attack):
+                            _flow_ml_map[_p.flow_key] = _p
+                    _ml_labels = []
                     for _, _row in _snap.iterrows():
-                        try:
-                            _vec = _row[ALL_69_FEATURES].to_numpy(dtype=float).reshape(1, -1)
-                            _preds = _inf.predict_batch([dict(_row)])
-                            if _preds:
-                                _ml_results.append(_preds[0])
-                        except Exception:
-                            pass
+                        _fk = (
+                            _row.get("Source IP", "?"),
+                            _row.get("Destination IP", "?"),
+                            int(_row.get("Source Port", 0)),
+                            int(_row.get("Destination Port", 0)),
+                            int(_row.get("Protocol", 0)),
+                        )
+                        _pred = _flow_ml_map.get(_fk)
+                        _ml_labels.append(_pred.label if _pred else "N/A")
+                    _snap["ml_prediction"] = _ml_labels
                 except Exception as _mle:
                     st.warning(f"ML inference unavailable: {_mle}")
 
@@ -385,9 +396,10 @@ if _pcap_file is not None:
             # Downloadable results CSV
             if not _snap.empty:
                 _out_cols = [c for c in
-                    ["Source IP", "Destination IP", "Source Port", "Protocol",
+                    ["Source IP", "Destination IP", "Source Port", "Destination Port", "Protocol",
                      "Total Fwd Packets", "Total Backward Packets",
-                     "Flow Duration", "rule_alert"] if c in _snap.columns]
+                     "Flow Duration", "rule_alert", "ml_prediction"] if c in _snap.columns]
+                st.dataframe(_snap[_out_cols], use_container_width=True, hide_index=True)
                 _csv_bytes = _snap[_out_cols].to_csv(index=False).encode()
                 st.download_button(
                     "\U0001f4e5 Download Flow Results (.csv)",

@@ -26,6 +26,7 @@ data-loading, validation, and display logic themselves.
 import os
 import streamlit as st
 from src.dashboard.theme import inject_soc_css
+from src.settings import load_settings, save_settings
 
 # ---------------------------------------------------------------------------
 # Page configuration — must be the first Streamlit call in the script
@@ -42,6 +43,11 @@ inject_soc_css()   # global SOC theme ? injected once, applies to all pages
 # ---------------------------------------------------------------------------
 _pages_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pages")
 
+page_home      = st.Page(
+    os.path.join(_pages_dir, "home_dashboard.py"),
+    title="Home Protection",
+    icon="🏠",
+)
 page_traffic   = st.Page(
     os.path.join(_pages_dir, "traffic_overview.py"),
     title="Traffic Overview",
@@ -67,31 +73,54 @@ page_sim       = st.Page(
     title="Attack Simulation",
     icon="🎯",
 )
+page_settings  = st.Page(
+    os.path.join(_pages_dir, "settings.py"),
+    title="Settings",
+    icon="⚙️",
+)
 
 # ---------------------------------------------------------------------------
-# Sidebar — data-source selector (Requirement 6.1)
+# Sidebar — mode switcher & data-source selector (Requirement 6.1)
 # Rendered before st.navigation so it is visible on every page.
 # ---------------------------------------------------------------------------
+_app_settings = load_settings()
+
 with st.sidebar:
     st.caption("🛡️ **AEGIS NIDS // SOC** | Autonomous Hybrid IDS")
+
+    _mode_labels = {"home": "🏠 Home Protection", "soc": "🛡️ SOC Analyst"}
+    _default_mode = st.session_state.get("ui_mode_override", _app_settings.ui_mode)
+    _selected_mode = st.radio(
+        "View Mode",
+        options=["home", "soc"],
+        format_func=lambda m: _mode_labels[m],
+        index=0 if _default_mode == "home" else 1,
+        key="ui_mode_radio",
+        horizontal=True,
+    )
+    if _selected_mode != _app_settings.ui_mode:
+        _app_settings.ui_mode = _selected_mode
+        save_settings(_app_settings)
+    st.session_state["ui_mode_override"] = _selected_mode
     st.divider()
 
-    data_source: str = st.radio(
-        "Data source",
-        options=["Use Preprocessed Data", "Upload CSV File"],
-        key="data_source",
-    )
-
-    # Render the file-uploader only when "Upload CSV File" is selected.
-    # Store the uploaded file (or None) so page modules can access it.
-    if data_source == "Upload CSV File":
-        uploaded_file = st.file_uploader(
-            "Upload a CSV file",
-            type=["csv"],
-            key="uploaded_file",
+    if _selected_mode == "soc":
+        data_source: str = st.radio(
+            "Data source",
+            options=["Use Preprocessed Data", "Upload CSV File"],
+            key="data_source",
         )
+
+        if data_source == "Upload CSV File":
+            uploaded_file = st.file_uploader(
+                "Upload a CSV file",
+                type=["csv"],
+                key="uploaded_file",
+            )
+        else:
+            st.session_state["uploaded_file"] = None
     else:
-        # Clear any stale uploaded file when the user switches away
+        st.session_state.setdefault("data_source", "Use Preprocessed Data")
         st.session_state["uploaded_file"] = None
 
 
@@ -118,8 +147,16 @@ with st.sidebar:
 # ---------------------------------------------------------------------------
 # Navigation — renders the page navigation widget and runs the selected page
 # ---------------------------------------------------------------------------
+if st.session_state.get("ui_mode_override", "home") == "home":
+    _nav_pages = [page_home, page_live, page_sim, page_settings]
+else:
+    _nav_pages = [
+        page_home, page_traffic, page_model, page_alerts,
+        page_live, page_sim, page_settings,
+    ]
+
 pg = st.navigation(
-    pages=[page_traffic, page_model, page_alerts, page_live, page_sim],
+    pages=_nav_pages,
     position="sidebar",
 )
 pg.run()

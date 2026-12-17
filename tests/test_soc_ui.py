@@ -160,6 +160,17 @@ class TestGenerateSocReportHtml(unittest.TestCase):
         self.assertIsInstance(html, str)
         self.assertIn("AEGIS", html)
 
+    def test_html_escapes_untrusted_fields(self):
+        rows = [{"detected_at": "ts", "label": "<script>alert(1)</script>",
+                 "severity": "high", "source_ip": "1.2.3.4\"><img src=x>"}]
+        html = self._make_report(
+            status={"interface": "<script>bad</script>", "total_packets": 1, "total_bytes": 1},
+            rows=rows,
+        )
+        self.assertNotIn("<script>alert(1)</script>", html)
+        self.assertNotIn("<script>bad</script>", html)
+        self.assertIn("&lt;script&gt;", html)
+
 
 class TestStylePlotlyFig(unittest.TestCase):
     """style_plotly_fig() sets dark background and returns the figure."""
@@ -200,7 +211,7 @@ class TestInjectSocCss(unittest.TestCase):
 
     def test_css_contains_primary_colour(self):
         from src.dashboard.theme import _SOC_CSS
-        self.assertIn("#00F5D4", _SOC_CSS)
+        self.assertIn("#06B6D4", _SOC_CSS)
 
     def test_css_hides_deploy_button(self):
         from src.dashboard.theme import _SOC_CSS
@@ -344,7 +355,14 @@ class TestGlassmorphismCSS(unittest.TestCase):
 
     def test_sidebar_accent_present(self):
         from src.dashboard.theme import _SOC_CSS
-        self.assertIn("stSidebarContent", _SOC_CSS)
+        self.assertIn("stSidebar", _SOC_CSS)
+
+    def test_meridian_mist_background_layers_present(self):
+        from src.dashboard.theme import _SOC_CSS
+        self.assertIn("meridianMistDrift", _SOC_CSS)
+        self.assertIn("stAppViewContainer", _SOC_CSS)
+        self.assertIn("feTurbulence", _SOC_CSS)
+        self.assertIn("prefers-reduced-motion", _SOC_CSS)
 
 
 class TestRenderSocBanner(unittest.TestCase):

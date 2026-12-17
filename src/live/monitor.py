@@ -11,15 +11,39 @@
 # renders results to the terminal.
 
 import argparse
+import logging
 import os
 import sys
 import threading
 import time
-import logging
 from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+
+def _configure_rotating_logging(log_dir: Optional[str] = None) -> None:
+    """Attach a rotating file handler so live monitor logs never truncate or grow unbounded."""
+    try:
+        if log_dir is None:
+            project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            log_dir = os.path.join(project_root, "reports_friday")
+        os.makedirs(log_dir, exist_ok=True)
+        log_path = os.path.join(log_dir, "live_monitor.log")
+        root_logger = logging.getLogger()
+        if not any(isinstance(h, RotatingFileHandler) for h in root_logger.handlers):
+            handler = RotatingFileHandler(
+                log_path, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"
+            )
+            handler.setFormatter(logging.Formatter(
+                "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+            ))
+            root_logger.addHandler(handler)
+            if root_logger.level == logging.NOTSET:
+                root_logger.setLevel(logging.INFO)
+    except Exception:
+        pass
 
 # ---------------------------------------------------------------------------
 # ML cumulative session statistics
@@ -308,18 +332,27 @@ def render(
 # ---------------------------------------------------------------------------
 
 def _make_packet_callback(tracker):
-    """Return a callback closure that feeds packets into tracker."""
+    """Return a callback closure that feeds IPv4 and IPv6 packets into tracker."""
     def _callback(pkt) -> None:
         try:
             import scapy.all as sa
-            ip = pkt[sa.IP]
-            src_ip = ip.src
-            dst_ip = ip.dst
-            proto = ip.proto
-            pkt_len = len(pkt)
+            ipv6_cls = getattr(sa, "IPv6", None)
+            if pkt.haslayer(sa.IP):
+                ip = pkt[sa.IP]
+                src_ip = ip.src
+                dst_ip = ip.dst
+                proto = int(ip.proto)
+                ip_hlen = (ip.ihl * 4) if (hasattr(ip, "ihl") and ip.ihl) else 20
+            elif ipv6_cls is not None and pkt.haslayer(ipv6_cls):
+                ip6 = pkt[ipv6_cls]
+                src_ip = ip6.src
+                dst_ip = ip6.dst
+                proto = int(ip6.nh)
+                ip_hlen = 40
+            else:
+                return
 
-            # IP header length in bytes (ip.ihl is in 32-bit words)
-            ip_hlen = (ip.ihl * 4) if (hasattr(ip, "ihl") and ip.ihl) else 20
+            pkt_len = len(pkt)
             tcp_flags = 0
             transport_hlen = 0
             tcp_window = -1  # -1 = non-TCP
@@ -330,7 +363,6 @@ def _make_packet_callback(tracker):
                 dst_port = tcp.dport
                 tcp_flags = int(tcp.flags)
                 transport_hlen = (tcp.dataofs * 4) if (hasattr(tcp, "dataofs") and tcp.dataofs) else 20
-                # TCP window size for Init_Win_bytes tracking
                 tcp_window = int(tcp.window) if hasattr(tcp, "window") else -1
             elif proto == 17 and pkt.haslayer(sa.UDP):
                 udp = pkt[sa.UDP]
@@ -380,6 +412,14 @@ def _parse_args(argv=None):
                         help="Minimum packets before ML classifies a flow (default: 5)")
     parser.add_argument("--db-path", type=str, default=None,
                         help="SQLite database path (default: reports_friday/live_detections.db)")
+    parser.add_argument("--profile", type=str, choices=["home", "balanced", "strict"], default=None,
+                        help="Threshold profile override (default: read from config/settings.json)")
+    parser.add_argument("--ml-confidence", type=float, default=None,
+                        help="Minimum ML prediction confidence in [0.0, 1.0]")
+    parser.add_argument("--active-ml-interval", type=float, default=None,
+                        help="Seconds between periodic ML checks on active long-lived flows")
+    parser.add_argument("--no-threat-intel", action="store_true", default=False,
+                        help="Disable local threat-intelligence blocklist matching")
     return parser.parse_args(argv)
 
 
@@ -432,12 +472,39 @@ def main(argv=None) -> None:
         print("NOTE: Npcap must be installed and this process must run as Administrator.\n")
 
     # Initialise components
+    _configure_rotating_logging()
     from src.live.flow_tracker import Flow_Tracker
     from src.live.live_rule_engine import Live_Rule_Engine
     from src.live.capturer import Packet_Capturer
+    from src.live.enrichment import HostResolver, ProcessResolver, enrich_event
+    from src.live.threat_intel import ThreatIntelEngine
+    from src.settings import (
+        get_effective_thresholds,
+        is_ip_allowlisted,
+        is_process_allowlisted,
+        load_settings,
+    )
+
+    app_settings = load_settings()
+    active_profile = args.profile or app_settings.profile
+    thresholds = get_effective_thresholds(app_settings, profile_override=active_profile)
+    ml_conf_thresh = (
+        float(args.ml_confidence)
+        if args.ml_confidence is not None
+        else float(thresholds.get("ml_confidence_threshold", 0.70))
+    )
+    active_ml_interval = (
+        float(args.active_ml_interval)
+        if args.active_ml_interval is not None
+        else float(app_settings.active_flow_ml_interval)
+    )
 
     tracker = Flow_Tracker(max_flows=args.max_flows, flow_timeout=args.timeout)
-    rule_engine = Live_Rule_Engine()
+    rule_engine = Live_Rule_Engine(profile=active_profile, thresholds=thresholds)
+    proc_resolver = ProcessResolver()
+    host_resolver = HostResolver(async_lookup=True)
+    ti_engine = None if args.no_threat_intel or not app_settings.threat_intel_enabled else ThreatIntelEngine()
+    ti_seen: dict = {}
     stop_event = threading.Event()
 
     # Optional ML inference (--ml flag)
@@ -448,10 +515,13 @@ def main(argv=None) -> None:
         try:
             from src.live.inference import Live_Inferencer
             from src.live.prediction_store import Prediction_Store
-            inferencer = Live_Inferencer(min_packets=args.ml_min_packets)
+            inferencer = Live_Inferencer(
+                min_packets=args.ml_min_packets,
+                confidence_threshold=ml_conf_thresh,
+            )
             pred_store = Prediction_Store()
             session_stats = _SessionStats()
-            print("ML inference enabled:", inferencer.loaded_algorithms)
+            print("ML inference enabled:", inferencer.loaded_algorithms, f"(conf >= {ml_conf_thresh:.2f})")
             print("Classes:", inferencer.class_names)
         except Exception as exc:
             print(f"WARNING: ML inference unavailable: {exc}", file=sys.stderr)
@@ -466,17 +536,39 @@ def main(argv=None) -> None:
         detection_history = Detection_History(max_events=DETECTION_HISTORY_MAX)
         _dh_mod._singleton = detection_history   # expose as singleton for future dashboard
 
-    # SQLite event store (always initialised; writes happen only when --ml is active
-    # for ML events, but rule events are written regardless of --ml flag)
+    # SQLite event store (WAL mode, incident aggregation, retention pruning)
     event_store = None
     try:
         from src.live.event_store import Live_Event_Store
-        event_store = Live_Event_Store(db_path=args.db_path)
+        event_store = Live_Event_Store(
+            db_path=args.db_path,
+            aggregate_incidents=True,
+            incident_window_seconds=app_settings.incident_window_seconds,
+        )
         event_store.initialize()
+        event_store.prune_old_events(
+            retention_days=app_settings.retention_days,
+            max_rows=app_settings.max_db_rows,
+        )
         print(f"Detection database: {event_store._db_path}")
     except Exception as exc:
         print(f"WARNING: SQLite store unavailable: {exc}", file=sys.stderr)
         event_store = None
+
+    def _emit_event(evt) -> None:
+        if evt is None:
+            return
+        enriched = enrich_event(evt, proc_resolver=proc_resolver, host_resolver=host_resolver)
+        if (
+            is_ip_allowlisted(enriched.source_ip, app_settings.allowlist_ips)
+            or is_ip_allowlisted(enriched.destination_ip, app_settings.allowlist_ips)
+            or is_process_allowlisted(enriched.process_name, app_settings.allowlist_processes)
+        ):
+            return
+        if detection_history is not None:
+            detection_history.append(enriched)
+        if event_store is not None:
+            event_store.write_event(enriched)
 
     callback = _make_packet_callback(tracker)
     capturer = Packet_Capturer(interface, stop_event, callback)
@@ -494,6 +586,9 @@ def main(argv=None) -> None:
     thread = threading.Thread(target=_capture_thread, daemon=True, name="capture")
     thread.start()
 
+    last_active_ml = 0.0
+    last_prune = time.monotonic()
+
     try:
         while not stop_event.is_set():
             snapshot = tracker.snapshot()
@@ -509,55 +604,108 @@ def main(argv=None) -> None:
                             lbl = str(row.get("rule_alert", "Normal"))
                             if lbl != "Normal":
                                 evt = event_from_rule(lbl, row.to_dict())
-                                if evt is not None:
-                                    if detection_history is not None:
-                                        detection_history.append(evt)
-                                    if event_store is not None:
-                                        event_store.write_event(evt)
+                                _emit_event(evt)
                 except Exception as exc:
                     logger.warning("Rule engine error: %s", exc)
 
+                # Threat intelligence blocklist matching on active flows
+                if ti_engine is not None:
+                    try:
+                        from src.live.detection_history import Detection_Event, assign_severity
+                        now_mono_ti = time.monotonic()
+                        for _, row in snapshot.iterrows():
+                            s_ip = str(row.get("Source IP", ""))
+                            d_ip = str(row.get("Destination IP", ""))
+                            r_host = host_resolver.resolve(d_ip) or host_resolver.resolve(s_ip)
+                            ti_hit = ti_engine.check_flow(s_ip, d_ip, r_host)
+                            if ti_hit is not None:
+                                ti_key = (s_ip, d_ip, ti_hit.indicator)
+                                if (now_mono_ti - ti_seen.get(ti_key, 0.0)) >= 60.0:
+                                    ti_seen[ti_key] = now_mono_ti
+                                    s_port = int(row.get("Source Port", 0))
+                                    d_port = int(row.get("Destination Port", 0))
+                                    proto = int(row.get("Protocol", 0))
+                                    pkts = int(row.get("Total Fwd Packets", 0)) + int(row.get("Total Backward Packets", 0))
+                                    dur = float(row.get("Flow Duration", 0.0))
+                                    evt = Detection_Event(
+                                        source="threat_intel",
+                                        model_name="threat_intel",
+                                        label="Threat Intel Match",
+                                        is_attack=True,
+                                        severity=assign_severity("Threat Intel Match"),
+                                        flow_key=(s_ip, d_ip, s_port, d_port, proto),
+                                        detected_at=datetime.now(timezone.utc),
+                                        source_ip=s_ip,
+                                        destination_ip=d_ip,
+                                        destination_port=d_port,
+                                        protocol=proto,
+                                        total_packets=pkts,
+                                        flow_duration_us=dur,
+                                        rule_name=ti_hit.category,
+                                        confidence=1.0,
+                                        remote_host=r_host,
+                                    )
+                                    _emit_event(evt)
+                    except Exception as exc:
+                        logger.warning("Threat intel check error: %s", exc)
+
                 if inferencer is not None and pred_store is not None:
-                    # Drain flows that just became finalized (expired or evicted)
-                    # and run ML inference only on them -- avoids repeated inference
-                    # on unchanged active flows.
+                    # 1. Drain flows that just became finalized (expired or evicted)
                     finalized_rows = tracker.drain_finalized()
+                    # 2. Periodically score active long-lived flows without waiting for timeout
+                    now_mono_ml = time.monotonic()
+                    active_preds = []
+                    if (now_mono_ml - last_active_ml) >= active_ml_interval:
+                        last_active_ml = now_mono_ml
+                        try:
+                            active_preds = inferencer.predict_batch(snapshot)
+                        except Exception as exc:
+                            logger.warning("Active-flow ML error: %s", exc)
+
                     eligible = len([
                         r for r in finalized_rows
                         if (r.get('Total Fwd Packets', 0) + r.get('Total Backward Packets', 0))
                         >= inferencer._min_packets
                     ])
                     errors = 0
-                    all_preds = []
+                    all_preds = list(active_preds)
                     new_preds = []
                     if finalized_rows:
                         try:
-                            all_preds = inferencer.predict_rows(finalized_rows)
-                            new_preds = pred_store.filter_new(all_preds)
-                            ml_attack_predictions = [p for p in new_preds if p.is_attack]
-                            # Emit ML attack detection events into unified history
-                            if detection_history is not None and ml_attack_predictions:
-                                from src.live.detection_history import event_from_ml
-                                row_by_key = {}
-                                for row in finalized_rows:
-                                    src = row.get("Source IP", "?")
-                                    dst = row.get("Destination IP", "?")
-                                    sp = int(row.get("Source Port", 0))
-                                    dp = int(row.get("Destination Port", 0))
-                                    pr = int(row.get("Protocol", 0))
-                                    row_by_key[(src, dst, sp, dp, pr)] = row
-                                for pred in ml_attack_predictions:
-                                    row = row_by_key.get(pred.flow_key, {})
-                                    evt = event_from_ml(pred, row)
-                                    if evt is not None:
-                                        if detection_history is not None:
-                                            detection_history.append(evt)
-                                        if event_store is not None:
-                                            event_store.write_event(evt)
+                            all_preds.extend(inferencer.predict_rows(finalized_rows))
                         except Exception as exc:
                             errors = 1
                             logger.warning("ML inference error (finalized): %s", exc)
                             print(f"ML inference error: {exc}", file=sys.stderr)
+
+                    if all_preds:
+                        new_preds = pred_store.filter_new(all_preds)
+                        ml_attack_predictions = [p for p in new_preds if p.is_attack]
+                        if ml_attack_predictions:
+                            from src.live.detection_history import event_from_ml
+                            row_by_key = {}
+                            for row in finalized_rows:
+                                row_by_key[(
+                                    row.get("Source IP", "?"),
+                                    row.get("Destination IP", "?"),
+                                    int(row.get("Source Port", 0)),
+                                    int(row.get("Destination Port", 0)),
+                                    int(row.get("Protocol", 0)),
+                                )] = row
+                            for _, row in snapshot.iterrows():
+                                row_dict = row.to_dict()
+                                row_by_key.setdefault((
+                                    row_dict.get("Source IP", "?"),
+                                    row_dict.get("Destination IP", "?"),
+                                    int(row_dict.get("Source Port", 0)),
+                                    int(row_dict.get("Destination Port", 0)),
+                                    int(row_dict.get("Protocol", 0)),
+                                ), row_dict)
+                            for pred in ml_attack_predictions:
+                                row = row_by_key.get(pred.flow_key, {})
+                                evt = event_from_ml(pred, row)
+                                _emit_event(evt)
+
                     session_stats.update_cycle(
                         snapshot_flows=len(snapshot),
                         eligible_flows=eligible,
@@ -565,6 +713,14 @@ def main(argv=None) -> None:
                         new_preds=new_preds,
                         errors=errors,
                     )
+
+            # Periodic DB retention maintenance (every 10 minutes)
+            if event_store is not None and (time.monotonic() - last_prune) >= 600.0:
+                last_prune = time.monotonic()
+                event_store.prune_old_events(
+                    retention_days=app_settings.retention_days,
+                    max_rows=app_settings.max_db_rows,
+                )
 
             render(
                 snapshot,

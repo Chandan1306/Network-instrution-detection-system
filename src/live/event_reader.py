@@ -99,6 +99,17 @@ class Live_Event_Reader:
     # detections
     # ------------------------------------------------------------------
 
+    def _detection_columns_sql(self, con: sqlite3.Connection) -> str:
+        base_cols = [
+            "id", "detected_at", "source", "model_name", "label", "severity",
+            "source_ip", "dest_ip", "dest_port", "protocol", "total_pkts",
+            "duration_us", "class_code", "rule_name",
+        ]
+        optional_cols = ["confidence", "process_name", "remote_host", "hit_count", "last_seen"]
+        existing = {r[1] for r in con.execute("PRAGMA table_info(detections)").fetchall()}
+        cols = [c for c in base_cols if c in existing] + [c for c in optional_cols if c in existing]
+        return ", ".join(cols) if cols else "*"
+
     def get_recent_detections(self, limit: int = 100) -> List[Dict]:
         """
         Return up to limit most-recent detection rows, newest-first.
@@ -109,11 +120,9 @@ class Live_Event_Reader:
         try:
             con = self._open_ro()
             try:
+                col_sql = self._detection_columns_sql(con)
                 cur = con.execute(
-                    "SELECT id, detected_at, source, model_name, label, severity, "
-                    "source_ip, dest_ip, dest_port, protocol, total_pkts, "
-                    "duration_us, class_code, rule_name "
-                    "FROM detections ORDER BY id DESC LIMIT ?",
+                    f"SELECT {col_sql} FROM detections ORDER BY id DESC LIMIT ?",
                     (limit,),
                 )
                 cols = [d[0] for d in cur.description]
@@ -134,11 +143,9 @@ class Live_Event_Reader:
         try:
             con = self._open_ro()
             try:
+                col_sql = self._detection_columns_sql(con)
                 cur = con.execute(
-                    "SELECT id, detected_at, source, model_name, label, severity, "
-                    "source_ip, dest_ip, dest_port, protocol, total_pkts, "
-                    "duration_us, class_code, rule_name "
-                    "FROM detections WHERE id > ? ORDER BY id ASC",
+                    f"SELECT {col_sql} FROM detections WHERE id > ? ORDER BY id ASC",
                     (after_id,),
                 )
                 cols = [d[0] for d in cur.description]

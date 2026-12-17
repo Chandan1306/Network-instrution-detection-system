@@ -22,7 +22,7 @@ import logging
 import os
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
 
 from src.live.detection_history import Detection_Event
@@ -36,22 +36,41 @@ logger = logging.getLogger(__name__)
 
 _DDL_DETECTIONS = """
 CREATE TABLE IF NOT EXISTS detections (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    detected_at TEXT    NOT NULL,
-    source      TEXT    NOT NULL,
-    model_name  TEXT    NOT NULL,
-    label       TEXT    NOT NULL,
-    severity    TEXT    NOT NULL,
-    source_ip   TEXT,
-    dest_ip     TEXT,
-    dest_port   INTEGER,
-    protocol    INTEGER,
-    total_pkts  INTEGER,
-    duration_us REAL,
-    class_code  INTEGER,
-    rule_name   TEXT
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    detected_at  TEXT    NOT NULL,
+    source       TEXT    NOT NULL,
+    model_name   TEXT    NOT NULL,
+    label        TEXT    NOT NULL,
+    severity     TEXT    NOT NULL,
+    source_ip    TEXT,
+    dest_ip      TEXT,
+    dest_port    INTEGER,
+    protocol     INTEGER,
+    total_pkts   INTEGER,
+    duration_us  REAL,
+    class_code   INTEGER,
+    rule_name    TEXT,
+    confidence   REAL,
+    process_name TEXT,
+    remote_host  TEXT,
+    hit_count    INTEGER DEFAULT 1,
+    last_seen    TEXT
 )
 """
+
+_EXTRA_DETECTION_COLUMNS = (
+    ("confidence", "REAL"),
+    ("process_name", "TEXT"),
+    ("remote_host", "TEXT"),
+    ("hit_count", "INTEGER DEFAULT 1"),
+    ("last_seen", "TEXT"),
+)
+
+_DDL_INDEXES = (
+    "CREATE INDEX IF NOT EXISTS idx_detections_detected_at ON detections(detected_at)",
+    "CREATE INDEX IF NOT EXISTS idx_detections_severity ON detections(severity)",
+    "CREATE INDEX IF NOT EXISTS idx_detections_source ON detections(source)",
+)
 
 _DDL_STATUS = """
 CREATE TABLE IF NOT EXISTS capture_status (
@@ -70,8 +89,9 @@ _INSERT_DETECTION = """
 INSERT INTO detections
     (detected_at, source, model_name, label, severity,
      source_ip, dest_ip, dest_port, protocol,
-     total_pkts, duration_us, class_code, rule_name)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+     total_pkts, duration_us, class_code, rule_name,
+     confidence, process_name, remote_host, hit_count, last_seen)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 """
 
 _UPSERT_STATUS = """
@@ -116,9 +136,16 @@ class Live_Event_Store:
                    Pass None to use the default (reports_friday/live_detections.db).
     """
 
-    def __init__(self, db_path: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        db_path: Optional[str] = None,
+        aggregate_incidents: bool = False,
+        incident_window_seconds: float = 60.0,
+    ) -> None:
         self._db_path: str = resolve_db_path(db_path)
         self._started_at: str = datetime.now(timezone.utc).isoformat()
+        self._aggregate_incidents = aggregate_incidents
+        self._incident_window_seconds = float(incident_window_seconds)
         # In-memory dedup dict for rule alerts: (flow_key, label) -> monotonic time
         self._rule_last_written: dict = {}
         logger.info("Live_Event_Store: db_path=%s", self._db_path)
@@ -128,13 +155,21 @@ class Live_Event_Store:
     # ------------------------------------------------------------------
 
     def initialize(self) -> None:
-        """Create tables and enable WAL mode.  Safe to call repeatedly."""
+        """Create tables, migrate missing columns/indexes, enable WAL mode."""
         os.makedirs(os.path.dirname(self._db_path), exist_ok=True)
         con = sqlite3.connect(self._db_path, timeout=10)
         try:
             con.execute("PRAGMA journal_mode=WAL")
             con.execute(_DDL_DETECTIONS)
             con.execute(_DDL_STATUS)
+            existing_cols = {
+                row[1] for row in con.execute("PRAGMA table_info(detections)").fetchall()
+            }
+            for col_name, col_type in _EXTRA_DETECTION_COLUMNS:
+                if col_name not in existing_cols:
+                    con.execute(f"ALTER TABLE detections ADD COLUMN {col_name} {col_type}")
+            for idx_sql in _DDL_INDEXES:
+                con.execute(idx_sql)
             con.commit()
         finally:
             con.close()
@@ -218,12 +253,69 @@ class Live_Event_Store:
     # Private
     # ------------------------------------------------------------------
 
-    def _insert(self, event: Detection_Event) -> None:
+    def prune_old_events(self, retention_days: int = 30, max_rows: int = 100_000) -> int:
+        """Delete expired rows older than *retention_days* and cap total rows to *max_rows*."""
+        if not os.path.exists(self._db_path):
+            return 0
+        deleted = 0
+        cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=max(1, retention_days))).isoformat()
         try:
             con = sqlite3.connect(self._db_path, timeout=5)
             try:
+                cur = con.execute("DELETE FROM detections WHERE detected_at < ?", (cutoff_iso,))
+                deleted += cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+                total = con.execute("SELECT COUNT(*) FROM detections").fetchone()[0]
+                if total > max_rows:
+                    excess = total - max_rows
+                    cur2 = con.execute(
+                        "DELETE FROM detections WHERE id IN ("
+                        "  SELECT id FROM detections ORDER BY id ASC LIMIT ?"
+                        ")",
+                        (excess,),
+                    )
+                    deleted += cur2.rowcount if cur2.rowcount and cur2.rowcount > 0 else 0
+                con.commit()
+            finally:
+                con.close()
+        except Exception as exc:
+            logger.warning("Live_Event_Store: prune failed: %s", exc)
+        return deleted
+
+    def _insert(self, event: Detection_Event) -> None:
+        now_iso = event.detected_at.isoformat()
+        conf_val = getattr(event, "confidence", None)
+        proc_val = getattr(event, "process_name", None)
+        host_val = getattr(event, "remote_host", None)
+        try:
+            con = sqlite3.connect(self._db_path, timeout=5)
+            try:
+                if self._aggregate_incidents and self._incident_window_seconds > 0:
+                    cutoff_iso = (
+                        event.detected_at - timedelta(seconds=self._incident_window_seconds)
+                    ).isoformat()
+                    row = con.execute(
+                        "SELECT id FROM detections "
+                        "WHERE source=? AND label=? AND COALESCE(source_ip,'')=? "
+                        "AND COALESCE(last_seen, detected_at) >= ? "
+                        "ORDER BY id DESC LIMIT 1",
+                        (event.source, event.label, str(event.source_ip or ""), cutoff_iso),
+                    ).fetchone()
+                    if row is not None:
+                        con.execute(
+                            "UPDATE detections SET "
+                            "hit_count = COALESCE(hit_count, 1) + 1, "
+                            "last_seen = ?, "
+                            "total_pkts = MAX(COALESCE(total_pkts, 0), ?), "
+                            "process_name = COALESCE(process_name, ?), "
+                            "remote_host = COALESCE(remote_host, ?) "
+                            "WHERE id = ?",
+                            (now_iso, event.total_packets, proc_val, host_val, row[0]),
+                        )
+                        con.commit()
+                        return
+
                 con.execute(_INSERT_DETECTION, (
-                    event.detected_at.isoformat(),
+                    now_iso,
                     event.source,
                     event.model_name,
                     event.label,
@@ -236,6 +328,11 @@ class Live_Event_Store:
                     event.flow_duration_us,
                     event.class_code,
                     event.rule_name,
+                    conf_val,
+                    proc_val,
+                    host_val,
+                    1,
+                    now_iso,
                 ))
                 con.commit()
             finally:

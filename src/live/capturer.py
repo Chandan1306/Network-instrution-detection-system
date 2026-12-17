@@ -247,10 +247,13 @@ class Packet_Capturer:
     # ------------------------------------------------------------------
 
     def _handle_packet(self, pkt) -> None:
-        """Deliver IPv4 packets to callback; log and discard callback errors."""
+        """Deliver IPv4 and IPv6 packets to callback; log and discard callback errors."""
         try:
-            if not pkt.haslayer(self._sa.IP):
-                return
+            has_ip = pkt.haslayer(self._sa.IP)
+            if not has_ip:
+                ipv6_cls = getattr(self._sa, "IPv6", None)
+                if ipv6_cls is None or not pkt.haslayer(ipv6_cls):
+                    return
             self._callback(pkt)
         except Exception as exc:
             logger.warning(

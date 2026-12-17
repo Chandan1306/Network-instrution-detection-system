@@ -65,8 +65,10 @@ class Prediction:
     model_name: str           # "random_forest" | "decision_tree" | "knn"
     label: str                # decoded class name, e.g. "DDoS"
     class_code: int           # integer code from LabelEncoder
-    is_attack: bool           # True when label != BENIGN_LABEL
+    is_attack: bool           # True when label != BENIGN_LABEL and confidence >= threshold
     predicted_at: datetime    # UTC timestamp of prediction
+    confidence: float = 1.0   # model probability for predicted class in [0.0, 1.0]
+    low_confidence: bool = False  # True if attack prediction suppressed due to low confidence
 
 
 # ---------------------------------------------------------------------------
@@ -157,9 +159,15 @@ class Live_Inferencer:
         models_dir: str = MODELS_DIR,
         algorithms: Sequence[str] = ("random_forest", "decision_tree"),
         min_packets: int = 5,
+        confidence_threshold: float = 0.0,
     ) -> None:
+        if not (0.0 <= float(confidence_threshold) <= 1.0):
+            raise ValueError(
+                f"confidence_threshold must be in [0.0, 1.0], got {confidence_threshold}"
+            )
         self._models_dir = models_dir
         self._min_packets = min_packets
+        self._confidence_threshold = float(confidence_threshold)
 
         # --- Load scaler (always required) ----------------------------------
         self._scaler = _joblib_load(
@@ -262,6 +270,14 @@ class Live_Inferencer:
             try:
                 t0 = time.perf_counter()
                 raw_preds: np.ndarray = model.predict(X_scaled)
+                probs = None
+                if hasattr(model, "predict_proba"):
+                    try:
+                        cand = model.predict_proba(X_scaled)
+                        if isinstance(cand, np.ndarray) and cand.ndim == 2 and cand.shape[0] == len(raw_preds):
+                            probs = cand
+                    except Exception:
+                        probs = None
                 elapsed_ms = (time.perf_counter() - t0) * 1000
                 logger.debug(
                     "%s: predicted %d flows in %.2f ms",
@@ -271,15 +287,34 @@ class Live_Inferencer:
                 logger.error("%s prediction failed: %s", algo, exc)
                 continue
 
+            model_classes = getattr(model, "classes_", None)
+            class_to_col = {}
+            if isinstance(model_classes, np.ndarray):
+                class_to_col = {int(c): idx for idx, c in enumerate(model_classes)}
+
             for i, code in enumerate(raw_preds):
-                label = self._label_encoder.inverse_transform([int(code)])[0]
+                code_int = int(code)
+                label = str(self._label_encoder.inverse_transform([code_int])[0])
+                conf = 1.0
+                if probs is not None:
+                    col_idx = class_to_col.get(code_int, code_int)
+                    if 0 <= col_idx < probs.shape[1]:
+                        conf = float(probs[i, col_idx])
+                    else:
+                        conf = float(np.max(probs[i]))
+
+                raw_is_attack = label.upper() != BENIGN_LABEL.upper()
+                low_conf = raw_is_attack and (conf < self._confidence_threshold)
+                effective_attack = raw_is_attack and not low_conf
                 results.append(Prediction(
                     flow_key=flow_keys[i],
                     model_name=algo,
-                    label=str(label),
-                    class_code=int(code),
-                    is_attack=(str(label).upper() != BENIGN_LABEL.upper()),
+                    label=label,
+                    class_code=code_int,
+                    is_attack=effective_attack,
                     predicted_at=now,
+                    confidence=conf,
+                    low_confidence=low_conf,
                 ))
 
         return results

@@ -16,7 +16,7 @@
 #   - No ML model files are loaded or referenced.
 
 import logging
-from typing import List
+from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
@@ -56,8 +56,16 @@ class Live_Rule_Engine:
         df_with_alerts = engine.analyze(snapshot_df)
     """
 
-    def __init__(self) -> None:
-        self._rule_engine = _Rule_Engine()
+    def __init__(
+        self,
+        profile: Optional[str] = None,
+        thresholds: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        resolved_thresholds = thresholds
+        if resolved_thresholds is None and profile is not None:
+            from src.settings import get_effective_thresholds
+            resolved_thresholds = get_effective_thresholds(profile_override=profile)
+        self._rule_engine = _Rule_Engine(thresholds=resolved_thresholds)
 
     def analyze(self, snapshot: pd.DataFrame) -> pd.DataFrame:
         """

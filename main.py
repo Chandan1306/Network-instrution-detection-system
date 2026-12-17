@@ -96,11 +96,44 @@ def _parse_args() -> argparse.Namespace:
         default=None,
         help="Limit ingestion to the first N rows (must be >= 1).",
     )
+    parser.add_argument(
+        "--raw-dir",
+        type=str,
+        default=None,
+        help="Optional override for raw CSV directory (e.g. data/raw_friday).",
+    )
+    parser.add_argument(
+        "--processed-dir",
+        type=str,
+        default=None,
+        help="Optional override for processed data output directory.",
+    )
+    parser.add_argument(
+        "--models-dir",
+        type=str,
+        default=None,
+        help="Optional override for model artifacts directory.",
+    )
+    parser.add_argument(
+        "--reports-dir",
+        type=str,
+        default=None,
+        help="Optional override for reports output directory.",
+    )
     args = parser.parse_args()
 
     # Requirement 9.5: reject --sample < 1 with exit code 2
     if args.sample is not None and args.sample < 1:
         parser.error("--sample must be a positive integer (>= 1).")
+
+    if args.raw_dir:
+        config.RAW_DATA_DIR = args.raw_dir
+    if args.processed_dir:
+        config.PROCESSED_DIR = args.processed_dir
+    if args.models_dir:
+        config.MODELS_DIR = args.models_dir
+    if args.reports_dir:
+        config.REPORTS_DIR = args.reports_dir
 
     return args
 

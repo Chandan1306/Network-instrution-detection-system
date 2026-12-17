@@ -13,6 +13,7 @@ Provides:
 """
 
 from __future__ import annotations
+import html as _html
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -37,55 +38,146 @@ def _to_ist(ts_str: str) -> str:
 # ---------------------------------------------------------------------------
 # CSS injection
 # ---------------------------------------------------------------------------
-_SOC_CSS = """
+_DRAFTING_SVG = (
+    "data:image/svg+xml,"
+    "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' preserveAspectRatio='none'%3E"
+    "%3Cg stroke='%23dce6f5' stroke-opacity='0.11' stroke-width='1' fill='none' vector-effect='non-scaling-stroke'%3E"
+    "%3Cline x1='370' y1='0' x2='370' y2='1000'/%3E"
+    "%3Cline x1='632' y1='0' x2='632' y2='1000'/%3E"
+    "%3Cline x1='0' y1='252' x2='1000' y2='252'/%3E"
+    "%3Cline x1='0' y1='745' x2='1000' y2='745'/%3E"
+    "%3Cline x1='0' y1='757' x2='1000' y2='757'/%3E"
+    "%3Cline x1='0' y1='826' x2='1000' y2='826'/%3E"
+    "%3C/g%3E"
+    "%3C/svg%3E"
+)
+
+_CIRCLES_SVG = (
+    "data:image/svg+xml,"
+    "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' preserveAspectRatio='xMidYMid slice'%3E"
+    "%3Cg stroke='%23dce6f5' stroke-opacity='0.095' stroke-width='1' fill='none' vector-effect='non-scaling-stroke'%3E"
+    "%3Ccircle cx='350' cy='500' r='300'/%3E"
+    "%3Ccircle cx='650' cy='500' r='300'/%3E"
+    "%3C/g%3E"
+    "%3C/svg%3E"
+)
+
+_GRAIN_SVG = (
+    "data:image/svg+xml,"
+    "%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E"
+    "%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E"
+    "%3Crect width='180' height='180' filter='url(%23n)' opacity='0.055'/%3E"
+    "%3C/svg%3E"
+)
+
+_SOC_CSS = f"""
 <style>
 /* -- Hide Streamlit chrome ----------------------------------------- */
 #MainMenu, .stDeployButton, footer,
-[data-testid="stToolbar"], [data-testid="stDecoration"] {
+[data-testid="stToolbar"], [data-testid="stDecoration"] {{
     display: none !important;
     visibility: hidden !important;
-}
-[data-testid="stSidebarCollapsedControl"] {
+}}
+[data-testid="stSidebarCollapsedControl"] {{
     display: flex !important;
     visibility: visible !important;
-}
-/* -- Main background ------------------------------------------------ */
-[data-testid="stAppViewContainer"] > .main {
+}}
+/* -- Meridian Mist animated mesh + drafting overlay + grain -------- */
+@keyframes meridianMistDrift {{
+    0% {{
+        transform: translate3d(0, 0, 0) scale(1);
+    }}
+    50% {{
+        transform: translate3d(-1.5%, 1.2%, 0) scale(1.03);
+    }}
+    100% {{
+        transform: translate3d(1.2%, -1.0%, 0) scale(1.015);
+    }}
+}}
+[data-testid="stAppViewContainer"] {{
     background-color: #090D16 !important;
-}
+    position: relative !important;
+}}
+[data-testid="stAppViewContainer"]::before {{
+    content: "";
+    position: fixed;
+    inset: -4%;
+    pointer-events: none;
+    z-index: 0;
+    background:
+        radial-gradient(28% 22% at 6% 13%, rgba(6, 182, 212, 0.24) 0%, transparent 100%),
+        radial-gradient(30% 20% at 86% 96%, rgba(108, 173, 240, 0.22) 0%, transparent 100%),
+        radial-gradient(46% 32% at 44% 55%, rgba(47, 100, 207, 0.30) 0%, transparent 100%),
+        radial-gradient(26% 18% at 84% 64%, rgba(116, 128, 192, 0.18) 0%, transparent 100%),
+        radial-gradient(56% 44% at 4% 96%, rgba(20, 48, 107, 0.48) 0%, rgba(13, 28, 60, 0.35) 55%, transparent 100%),
+        radial-gradient(70% 50% at 96% 4%, rgba(143, 161, 186, 0.10) 0%, transparent 100%),
+        #090D16;
+    animation: meridianMistDrift 26s ease-in-out infinite alternate;
+}}
+[data-testid="stAppViewContainer"]::after {{
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background-image:
+        url("{_GRAIN_SVG}"),
+        url("{_CIRCLES_SVG}"),
+        url("{_DRAFTING_SVG}");
+    background-repeat: repeat, no-repeat, no-repeat;
+    background-size: 180px 180px, cover, 100% 100%;
+    background-position: 0 0, center center, 0 0;
+}}
+@media (prefers-reduced-motion: reduce) {{
+    [data-testid="stAppViewContainer"]::before {{
+        animation: none !important;
+    }}
+}}
+[data-testid="stAppViewContainer"] > .main,
+[data-testid="stMain"],
+[data-testid="stHeader"] {{
+    background: transparent !important;
+    position: relative;
+    z-index: 1;
+}}
 /* -- Sidebar -------------------------------------------------------- */
-[data-testid="stSidebar"] {
-    background: #0B1120 !important;
-    border-right: 1px solid #1E293B !important;
-}
+[data-testid="stSidebar"] {{
+    background: rgba(11, 17, 32, 0.84) !important;
+    backdrop-filter: blur(14px) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
+    border-right: 1px solid rgba(220, 230, 245, 0.14) !important;
+}}
 /* -- Block container padding --------------------------------------- */
-.block-container {
+.block-container {{
     padding-top: 2.75rem !important;
     padding-bottom: 2rem !important;
     max-width: 100% !important;
-}
-/* -- Glassmorphism metric cards ------------------------------------ */
-[data-testid="stMetric"] {
-    background: rgba(17, 24, 39, 0.90) !important;
-    backdrop-filter: blur(10px) !important;
-    -webkit-backdrop-filter: blur(10px) !important;
-    border: 1px solid #1E293B !important;
-    border-left: 3px solid #06B6D4 !important;
+}}
+/* -- Glassmorphism metric cards & alert containers ----------------- */
+[data-testid="stMetric"],
+[data-testid="stVerticalBlockBorderWrapper"] {{
+    background: rgba(11, 17, 32, 0.78) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+    border: 1px solid rgba(220, 230, 245, 0.14) !important;
     border-radius: 10px !important;
+}}
+[data-testid="stMetric"] {{
+    border-left: 3px solid #06B6D4 !important;
     padding: 0.75rem 1rem !important;
     transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
-}
-[data-testid="stMetric"]:hover {
+}}
+[data-testid="stMetric"]:hover {{
     border-color: rgba(6, 182, 212, 0.55) !important;
     box-shadow: 0 0 14px rgba(6, 182, 212, 0.14) !important;
-}
-[data-testid="stMetricLabel"] > div {
+}}
+[data-testid="stMetricLabel"] > div {{
     font-size: 0.72rem !important;
     letter-spacing: 0.08em !important;
     color: #94A3B8 !important;
     text-transform: uppercase !important;
-}
-[data-testid="stMetricValue"] > div {
+}}
+[data-testid="stMetricValue"] > div {{
     font-size: clamp(0.85rem, 1.4vw, 1.5rem) !important;
     font-weight: 700 !important;
     color: #E2E8F0 !important;
@@ -94,25 +186,25 @@ _SOC_CSS = """
     overflow: hidden !important;
     text-overflow: ellipsis !important;
     white-space: nowrap !important;
-}
+}}
 /* -- Tables: monospace numbers ------------------------------------- */
-[data-testid="stDataFrame"] td {
+[data-testid="stDataFrame"] td {{
     font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace !important;
     font-variant-numeric: tabular-nums !important;
     font-size: 0.82rem !important;
-}
+}}
 /* -- Severity badges ----------------------------------------------- */
-.sev-high   { background: #EF4444; color: #fff;  padding: 2px 9px;
-               border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
-.sev-medium { background: #F59E0B; color: #111; padding: 2px 9px;
-               border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
-.sev-low    { background: #10B981; color: #111; padding: 2px 9px;
-               border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
+.sev-high   {{ background: #EF4444; color: #fff;  padding: 2px 9px;
+               border-radius: 12px; font-size: 0.75rem; font-weight: 600; }}
+.sev-medium {{ background: #F59E0B; color: #111; padding: 2px 9px;
+               border-radius: 12px; font-size: 0.75rem; font-weight: 600; }}
+.sev-low    {{ background: #10B981; color: #111; padding: 2px 9px;
+               border-radius: 12px; font-size: 0.75rem; font-weight: 600; }}
 /* -- SOC command banner -------------------------------------------- */
-.soc-banner {
-    background: rgba(11, 17, 32, 0.92);
+.soc-banner {{
+    background: rgba(11, 17, 32, 0.84);
     backdrop-filter: blur(12px);
-    border: 1px solid #1E293B;
+    border: 1px solid rgba(220, 230, 245, 0.14);
     border-radius: 8px;
     padding: 0.45rem 1rem;
     margin-bottom: 0.6rem;
@@ -122,43 +214,43 @@ _SOC_CSS = """
     font-size: 0.75rem;
     color: #94A3B8;
     letter-spacing: 0.05em;
-}
-.soc-banner .engine-active  { color: #06B6D4; font-weight: 700; }
-.soc-banner .engine-standby { color: #475569; }
-.soc-banner .pipeline-label { color: #E2E8F0; font-weight: 600; }
+}}
+.soc-banner .engine-active  {{ color: #06B6D4; font-weight: 700; }}
+.soc-banner .engine-standby {{ color: #475569; }}
+.soc-banner .pipeline-label {{ color: #E2E8F0; font-weight: 600; }}
 /* -- Expander ------------------------------------------------------- */
-[data-testid="stExpander"] {
-    background: rgba(17, 24, 39, 0.80) !important;
-    backdrop-filter: blur(8px) !important;
-    border: 1px solid #1E293B !important;
+[data-testid="stExpander"] {{
+    background: rgba(11, 17, 32, 0.76) !important;
+    backdrop-filter: blur(10px) !important;
+    border: 1px solid rgba(220, 230, 245, 0.14) !important;
     border-radius: 8px !important;
-}
+}}
 /* -- Buttons -------------------------------------------------------- */
-[data-testid="stButton"] > button {
+[data-testid="stButton"] > button {{
     border: 1px solid rgba(6, 182, 212, 0.35) !important;
     border-radius: 6px !important;
-    background: rgba(6, 182, 212, 0.07) !important;
+    background: rgba(6, 182, 212, 0.09) !important;
     color: #E2E8F0 !important;
     font-weight: 600 !important;
     letter-spacing: 0.03em !important;
     transition: all 0.15s ease !important;
-}
-[data-testid="stButton"] > button:hover {
-    background: rgba(6, 182, 212, 0.16) !important;
+}}
+[data-testid="stButton"] > button:hover {{
+    background: rgba(6, 182, 212, 0.18) !important;
     border-color: rgba(6, 182, 212, 0.65) !important;
-    box-shadow: 0 0 10px rgba(6, 182, 212, 0.20) !important;
-}
+    box-shadow: 0 0 10px rgba(6, 182, 212, 0.22) !important;
+}}
 /* -- Selectbox ------------------------------------------------------ */
-[data-testid="stSelectbox"] > div > div {
-    background: rgba(17, 24, 39, 0.92) !important;
+[data-testid="stSelectbox"] > div > div {{
+    background: rgba(11, 17, 32, 0.88) !important;
     border-color: rgba(6, 182, 212, 0.25) !important;
     border-radius: 6px !important;
-}
+}}
 /* -- Dividers ------------------------------------------------------- */
-hr { border-color: #1E293B !important; }
+hr {{ border-color: rgba(220, 230, 245, 0.12) !important; }}
 /* -- Sidebar status pill -------------------------------------------- */
-.sidebar-status-active  { color: #10B981; font-size: 0.78rem; font-weight: 600; }
-.sidebar-status-standby { color: #475569; font-size: 0.78rem; }
+.sidebar-status-active  {{ color: #10B981; font-size: 0.78rem; font-weight: 600; }}
+.sidebar-status-standby {{ color: #475569; font-size: 0.78rem; }}
 </style>
 """
 
@@ -348,21 +440,23 @@ def generate_soc_report_html(
     low    = severity_counts.get("low",    0)
     total  = high + medium + low
 
-    iface   = (status or {}).get("interface", "—") or "—"
-    packets = (status or {}).get("total_packets", 0)
-    b_bytes = (status or {}).get("total_bytes", 0)
+    iface_raw = (status or {}).get("interface", "—") or "—"
+    iface     = _html.escape(str(iface_raw), quote=True)
+    gen_ist   = _html.escape(str(generated_at_ist), quote=True)
+    packets   = int((status or {}).get("total_packets", 0) or 0)
+    b_bytes   = int((status or {}).get("total_bytes", 0) or 0)
 
-    # Build rows HTML
+    # Build rows HTML (escape all untrusted network/device values)
     row_html = ""
     for r in rows[:100]:           # cap at 100 in the report
-        det_at  = r.get("detected_at", "—")
-        label   = r.get("label",    r.get("Label",   "—"))
+        det_at  = _html.escape(str(r.get("detected_at", "—")), quote=True)
+        label   = _html.escape(str(r.get("label",    r.get("Label",   "—"))), quote=True)
         sev_raw = str(r.get("severity", r.get("Severity", "—"))).lower()
-        src_ip  = r.get("source_ip", r.get("Src IP", "—"))
+        src_ip  = _html.escape(str(r.get("source_ip", r.get("Src IP", "—"))), quote=True)
         sev_cls = {"high": "sev-high", "medium": "sev-medium", "low": "sev-low"}.get(
             sev_raw, ""
         )
-        sev_disp = sev_raw.upper() if sev_raw != "—" else "—"
+        sev_disp = _html.escape(sev_raw.upper() if sev_raw != "—" else "—", quote=True)
         row_html += (
             f"<tr><td>{det_at}</td><td>{label}</td>"
             f"<td><span class='{sev_cls}'>{sev_disp}</span></td>"
@@ -403,7 +497,7 @@ def generate_soc_report_html(
 </head>
 <body>
 <h1>🛡️ AEGIS NIDS — SOC Incident Report</h1>
-<p class="meta">Generated: {generated_at_ist} &nbsp;|&nbsp; Interface: {iface}</p>
+<p class="meta">Generated: {gen_ist} &nbsp;|&nbsp; Interface: {iface}</p>
 
 <h2>CAPTURE SUMMARY</h2>
 <div class="kpi-row">

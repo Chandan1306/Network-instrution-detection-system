@@ -46,5 +46,13 @@ Desktop.ini
 # --- IDE ---
 .vscode/
 .idea/
+# --- Build / Packaging ---
+build/
+dist/
+
+# --- Runtime user settings & local firewall state ---
+config/settings.json
+config/blocked_ips.json
+
 # --- Backup files
 *.bak

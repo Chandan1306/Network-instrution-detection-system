@@ -50,7 +50,16 @@ Alternatively, run directly:
 .\venv\Scripts\python.exe -m src.live.monitor --ml --timeout 10 --refresh 1 --ml-min-packets 2
 ```
 
-> **Note — `data/` is omitted from Git for size.** The Live Monitoring, Model Performance, Security Alerts, and Attack Simulation pages all work immediately out-of-the-box on a fresh clone without downloading any datasets. Only the Traffic Overview page requires running the offline training pipeline (`python run_friday.py`) first.
+> **Note — `data/` is omitted from Git for size.** The Home Protection, Live Monitoring, Model Performance, Security Alerts, Attack Simulation, and Settings pages all work immediately out-of-the-box on a fresh clone without downloading any datasets. Only the Traffic Overview page requires running the offline training pipeline (`python run_friday.py` or `python main.py --raw-dir data/raw`) first.
+
+### Production & User-Friendly Features
+
+- **Home Protection & SOC Analyst Modes** — Toggle in the sidebar between a plain-English consumer view (health posture, readable threat cards, one-click Firewall Block / Trust Allowlist) and the full SOC telemetry view.
+- **Calibrated Profiles & Allowlists** — Persistent `config/settings.json` (`home`, `balanced`, `strict` profiles) tuned to avoid false alarms on modern Wi-Fi speeds and private LAN ports.
+- **Active-Flow ML + Confidence Thresholding + IPv6** — Scores both finalized and active long-lived flows with `predict_proba` confidence filtering (`src/live/inference.py`) across IPv4 and IPv6 (`src/live/capturer.py`).
+- **Threat Intelligence & Enrichment** — Local IP/CIDR/domain blocklist matching (`src/live/threat_intel.py`) plus process-name (`psutil`) and reverse-DNS enrichment (`src/live/enrichment.py`).
+- **Non-Admin Connection Watch Fallback** — Instant active-app socket & threat-intel scanning (`src/live/connection_monitor.py`) even when Npcap or Administrator privileges are unavailable.
+- **System Tray, Notifications & Packaging** — Background `pystray` tray alerts (`src/live/tray.py`) and standalone packaging via `build_app.ps1` (`aegis_nids.spec` + `installer/aegis_nids.iss`).
 
 ---
 

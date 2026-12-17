@@ -24,5 +24,8 @@ print()
 # --- Launch Streamlit programmatically so the config override stays in scope ---
 from streamlit.web import cli as st_cli
 app_path = os.path.join(_base, 'src', 'dashboard', 'app.py')
-sys.argv = ['streamlit', 'run', app_path, '--server.headless', 'true'] + sys.argv[1:]
+extra_args = list(sys.argv[1:])
+if "--server.address" not in extra_args:
+    extra_args = ["--server.address", "127.0.0.1"] + extra_args
+sys.argv = ['streamlit', 'run', app_path, '--server.headless', 'true'] + extra_args
 st_cli.main()

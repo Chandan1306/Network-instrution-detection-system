@@ -179,6 +179,21 @@ def main() -> None:
         sys.exit(1)
 
     print(f"[NIDS Launcher] Server ready. Opening desktop window...")
+    tray = None
+    try:
+        from src.settings import load_settings
+        if load_settings().minimize_to_tray and "--no-tray" not in sys.argv:
+            import webbrowser
+            from src.live.tray import TrayController
+            url = f"http://127.0.0.1:{port}"
+            tray = TrayController(
+                on_open_dashboard=lambda: webbrowser.open(url),
+                on_exit=_shutdown,
+            )
+            tray.start()
+    except Exception:
+        tray = None
+
     window = webview.create_window(
         "Intelligent NIDS \u2014 Security Operations Centre",
         f"http://127.0.0.1:{port}",
@@ -193,6 +208,8 @@ def main() -> None:
         pass   # older pywebview versions may not support this key
     webview.start()
     # webview.start() blocks until the window is closed
+    if tray is not None:
+        tray.stop()
     _shutdown()
 
 

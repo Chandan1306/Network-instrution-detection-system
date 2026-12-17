@@ -23,42 +23,24 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Iterable, List, Optional, Tuple
 
+from src.severity import (
+    SEVERITY_HIGH,
+    SEVERITY_LOW,
+    SEVERITY_MEDIUM,
+    SEVERITY_NONE,
+    assign_live_severity,
+)
+
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Severity
-# ---------------------------------------------------------------------------
-
-_HIGH_LABELS = frozenset({"DDoS", "Bot", "Potential SYN Scan"})
-_MEDIUM_LABELS = frozenset({
-    "PortScan", "High Traffic Volume", "High Packet Rate", "Anomalous Duration",
-})
-_LOW_LABELS = frozenset({"Sensitive Port Access"})
-
-SEVERITY_NONE = "none"
-SEVERITY_LOW = "low"
-SEVERITY_MEDIUM = "medium"
-SEVERITY_HIGH = "high"
 
 
 def assign_severity(label: str) -> str:
     """
-    Map a detection label to a severity level.
+    Map a detection label to a severity level via shared src.severity.
 
     Returns "none" for BENIGN/Normal (caller should not store such events).
     """
-    if label in _HIGH_LABELS:
-        return SEVERITY_HIGH
-    if label in _MEDIUM_LABELS:
-        return SEVERITY_MEDIUM
-    if label in _LOW_LABELS:
-        return SEVERITY_LOW
-    # Unknown rule labels default to low; unknown ML labels default to medium
-    # (conservative: treat unknown as potentially significant)
-    up = label.upper()
-    if up in ("BENIGN", "NORMAL"):
-        return SEVERITY_NONE
-    return SEVERITY_LOW
+    return assign_live_severity(label)
 
 
 # ---------------------------------------------------------------------------
@@ -102,6 +84,10 @@ class Detection_Event:
     flow_duration_us: float
     class_code: Optional[int] = None
     rule_name: Optional[str] = None
+    confidence: Optional[float] = None
+    process_name: Optional[str] = None
+    remote_host: Optional[str] = None
+    explanation: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -146,6 +132,7 @@ def event_from_ml(prediction, flow_row: dict) -> Optional["Detection_Event"]:
         flow_duration_us=duration,
         class_code=prediction.class_code,
         rule_name=None,
+        confidence=getattr(prediction, "confidence", None),
     )
 
 
