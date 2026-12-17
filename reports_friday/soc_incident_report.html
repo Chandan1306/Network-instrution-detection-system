@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AEGIS NIDS – SOC Incident Report</title>
+<style>
+  body { background:#0A0E17; color:#E5E7EB; font-family:Inter,sans-serif; margin:0; padding:2rem; }
+  h1   { color:#00F5D4; letter-spacing:.08em; margin-bottom:.25rem; }
+  h2   { color:#00F5D4; font-size:1rem; letter-spacing:.06em; border-bottom:1px solid rgba(0,245,212,.22);
+           padding-bottom:.4rem; margin-top:2rem; }
+  .meta { font-size:.85rem; color:#9CA3AF; margin-bottom:1.5rem; }
+  .kpi-row { display:flex; gap:1rem; flex-wrap:wrap; margin:1rem 0; }
+  .kpi { background:linear-gradient(145deg,#111827,#0D1320);
+           border:1px solid rgba(0,245,212,.22); border-radius:10px;
+           padding:.75rem 1.25rem; min-width:120px; }
+  .kpi-label { font-size:.7rem; text-transform:uppercase; letter-spacing:.05em; color:#9CA3AF; }
+  .kpi-value { font-size:1.4rem; font-weight:700; color:#E5E7EB; margin-top:.2rem; }
+  table { width:100%; border-collapse:collapse; font-size:.85rem; margin-top:.75rem; }
+  th    { background:#111827; color:#9CA3AF; text-align:left; padding:.5rem .75rem;
+           text-transform:uppercase; font-size:.72rem; letter-spacing:.05em; }
+  td    { padding:.45rem .75rem; border-bottom:1px solid rgba(255,255,255,.06); }
+  tr:hover td { background:rgba(0,245,212,.04); }
+  .sev-high   { background:#FF4D6D; color:#fff; padding:1px 7px; border-radius:10px; font-size:.78rem; }
+  .sev-medium { background:#FFB703; color:#111; padding:1px 7px; border-radius:10px; font-size:.78rem; }
+  .sev-low    { background:#00F5D4; color:#111; padding:1px 7px; border-radius:10px; font-size:.78rem; }
+  @media print { body { background:#fff; color:#000; } h1,h2 { color:#000; } }
+</style>
+</head>
+<body>
+<h1>🛡️ AEGIS NIDS — SOC Incident Report</h1>
+<p class="meta">Generated: 2026-12-12 20:20:11 IST (UTC+05:30) &nbsp;|&nbsp; Interface: \Device\NPF_{F297249D-7477-4638-817E-7EA7772239C7}</p>
+
+<h2>CAPTURE SUMMARY</h2>
+<div class="kpi-row">
+  <div class="kpi"><div class="kpi-label">Total Packets</div><div class="kpi-value">217,496</div></div>
+  <div class="kpi"><div class="kpi-label">Total Bytes</div><div class="kpi-value">198,392,650</div></div>
+  <div class="kpi"><div class="kpi-label">🔴 High</div><div class="kpi-value">0</div></div>
+  <div class="kpi"><div class="kpi-label">🟠 Medium</div><div class="kpi-value">0</div></div>
+  <div class="kpi"><div class="kpi-label">🟡 Low</div><div class="kpi-value">0</div></div>
+  <div class="kpi"><div class="kpi-label">Total Alerts</div><div class="kpi-value">0</div></div>
+</div>
+
+<h2>RECENT DETECTIONS (up to 100)</h2>
+<table>
+<thead><tr><th>Detected At (IST)</th><th>Label</th><th>Severity</th><th>Source IP</th></tr></thead>
+<tbody>
+<tr><td colspan='4' style='text-align:center;color:#9CA3AF'>No detections recorded.</td></tr></tbody>
+</table>
+
+<p class="meta" style="margin-top:2rem;font-size:.75rem;">
+  CONFIDENTIAL — AEGIS NIDS automated SOC report. All timestamps in IST (UTC+05:30).
+</p>
+</body>
+</html>

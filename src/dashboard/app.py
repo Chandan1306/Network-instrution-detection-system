@@ -25,15 +25,17 @@ data-loading, validation, and display logic themselves.
 
 import os
 import streamlit as st
+from src.dashboard.theme import inject_soc_css
 
 # ---------------------------------------------------------------------------
 # Page configuration — must be the first Streamlit call in the script
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="NIDS Dashboard",
+    page_title="AEGIS NIDS | SOC Command Center",
     page_icon="🛡️",
     layout="wide",
 )
+inject_soc_css()   # global SOC theme ? injected once, applies to all pages
 
 # ---------------------------------------------------------------------------
 # Define the three pages (Requirement 6.1 / design.md navigation table)
@@ -71,7 +73,7 @@ page_sim       = st.Page(
 # Rendered before st.navigation so it is visible on every page.
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.title("🛡️ NIDS Dashboard")
+    st.caption("🛡️ **AEGIS NIDS // SOC** | Autonomous Hybrid IDS")
     st.divider()
 
     data_source: str = st.radio(
@@ -92,6 +94,25 @@ with st.sidebar:
         # Clear any stale uploaded file when the user switches away
         st.session_state["uploaded_file"] = None
 
+
+    # Live capture status pill (read-only PID-file check)
+    try:
+        import os as _osp, signal as _osig
+        _ppid = _osp.path.normpath(_osp.path.join(
+            _osp.path.dirname(_osp.path.abspath(__file__)),
+            "..", "..", "reports_friday", "live_capture.pid"))
+        _alive = False
+        if _osp.path.exists(_ppid):
+            try:
+                _osp.kill(int(open(_ppid).read().strip()), 0)
+                _alive = True
+            except Exception:
+                pass
+        _scls = "sidebar-status-active" if _alive else "sidebar-status-standby"
+        _slbl = "\u25cf CAPTURE ACTIVE" if _alive else "\u25cb ENGINE STANDBY"
+        st.markdown(f'<div class="{_scls}">{_slbl}</div>', unsafe_allow_html=True)
+    except Exception:
+        pass
     st.divider()
 
 # ---------------------------------------------------------------------------

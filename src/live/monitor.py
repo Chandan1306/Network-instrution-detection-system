@@ -149,7 +149,13 @@ def _prompt_interface() -> str:
             idx = int(choice) - 1
             if 0 <= idx < len(ifaces):
                 return ifaces[idx]["sniff_id"]
-        except (ValueError, EOFError):
+        except EOFError:
+            # stdin is not a tty (e.g. launched as a background subprocess).
+            # Auto-select the first available interface.
+            print("Non-interactive stdin detected; auto-selecting first interface.",
+                  flush=True)
+            return ifaces[0]["sniff_id"]
+        except ValueError:
             pass
         print(f"Please enter a number between 1 and {len(ifaces)}.")
 

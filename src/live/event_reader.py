@@ -166,6 +166,45 @@ class Live_Event_Reader:
             logger.warning("Live_Event_Reader: severity-count query failed: %s", exc)
             return {}
 
+    def get_source_counts(self) -> dict:
+        """Return {source: count} for all stored detections (full DB, not windowed).
+        Used for engine-split KPIs so counts match the Total detection number."""
+        if not self.db_exists():
+            return {}
+        try:
+            con = self._open_ro()
+            try:
+                cur = con.execute(
+                    "SELECT source, COUNT(*) FROM detections GROUP BY source"
+                )
+                return {row[0]: row[1] for row in cur.fetchall()}
+            finally:
+                con.close()
+        except Exception as exc:
+            logger.warning("Live_Event_Reader: source-count query failed: %s", exc)
+            return {}
+
+    def get_recent_severity_counts(self, limit: int = 100) -> dict:
+        """Return {severity: count} for the most recent *limit* detections only.
+        Used for the Threat Gauge so it reflects current-session activity."""
+        if not self.db_exists():
+            return {}
+        try:
+            con = self._open_ro()
+            try:
+                cur = con.execute(
+                    "SELECT severity, COUNT(*) FROM ("
+                    "  SELECT severity FROM detections ORDER BY id DESC LIMIT ?"
+                    ") GROUP BY severity",
+                    (limit,),
+                )
+                return {row[0]: row[1] for row in cur.fetchall()}
+            finally:
+                con.close()
+        except Exception as exc:
+            logger.warning("Live_Event_Reader: recent-severity query failed: %s", exc)
+            return {}
+
     def get_total_detection_count(self) -> int:
         """Return total number of stored detection rows."""
         if not self.db_exists():

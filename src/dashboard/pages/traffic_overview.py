@@ -13,6 +13,7 @@ Requirements covered: 6.1 (via app.py), 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9
 """
 
 import streamlit as st
+from src.dashboard.theme import inject_soc_css, style_plotly_fig
 
 from src.dashboard.utils.traffic_utils import (
     MSG_NO_SOURCE,
@@ -29,6 +30,7 @@ from src.dashboard.utils.traffic_utils import (
     build_timeline_chart,
 )
 
+inject_soc_css()
 st.header("Traffic Overview")
 
 # ---------------------------------------------------------------------------
@@ -86,8 +88,9 @@ col4.metric("Non-Benign Flows",  f"{metrics['non_benign_count']:,}")
 # Step 5: Flow Count by Attack Class bar chart (Requirement 6.3)
 # ---------------------------------------------------------------------------
 st.plotly_chart(
-    build_class_bar_chart(df, label_col),
+    style_plotly_fig(build_class_bar_chart(df, label_col)),
     use_container_width=True,
+    config={"displayModeBar": False},
 )
 
 # ---------------------------------------------------------------------------
@@ -98,4 +101,4 @@ ts_col = find_timestamp_column(df)
 if ts_col is not None:
     fig_timeline = build_timeline_chart(df, ts_col)
     if fig_timeline is not None:
-        st.plotly_chart(fig_timeline, use_container_width=True)
+        st.plotly_chart(style_plotly_fig(fig_timeline), use_container_width=True, config={"displayModeBar": False})

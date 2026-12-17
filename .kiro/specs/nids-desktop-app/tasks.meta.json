@@ -1,0 +1,630 @@
+{
+  "pbtResults": {
+    "3.2 Write property test for `find_free_port` port range invariant": {
+      "status": "passed",
+      "lastRunTimestamp": 1796998602856
+    }
+  },
+  "executionHistory": {
+    "1. Install pywebview and update requirements.txt": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998312782
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998325878
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998400953
+      }
+    ],
+    "2. Fix `run_dashboard_friday.py` argv forwarding": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998312912
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998405154
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998424519
+      }
+    ],
+    "3.1 Implement `find_free_port()`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998313123
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998428072
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998513832
+      }
+    ],
+    "3.2 Write property test for `find_free_port` port range invariant": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998313247
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998529751
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998618414
+      }
+    ],
+    "3.3 Implement `start_streamlit(port)`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998313360
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998431230
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998517915
+      }
+    ],
+    "3.4 Implement `wait_for_server(port, timeout=30)`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998313559
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998434498
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998521492
+      }
+    ],
+    "3.5 Implement `_shutdown()`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998313672
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998438142
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998526021
+      }
+    ],
+    "4. Implement `launch_app.py` `main()` and pywebview window": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998313794
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998539582
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998611746
+      }
+    ],
+    "5. Create `Start_NIDS_App.bat`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998313953
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998623665
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998990686
+      }
+    ],
+    "6.1 Add project-root path constants at module top": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998314128
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998627915
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998994606
+      }
+    ],
+    "6.2 Implement `_is_admin()`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998314238
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998998276
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999004589
+      }
+    ],
+    "6.3 Implement `_build_interface_options()`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998314355
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999010482
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999015003
+      }
+    ],
+    "6.4 Write property test for Auto-detect presence and no-duplicate invariant": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998314509
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999018993
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999152166
+      }
+    ],
+    "6.5 Implement `_wifi_default_index(display_names)`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998314716
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999022687
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999027617
+      }
+    ],
+    "6.6 Write property test for Wi-Fi default selection": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998314847
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999039074
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999155797
+      }
+    ],
+    "6.7 Implement PID file helpers: `_read_pid`, `_write_pid`, `_delete_pid_file`, `_capture_is_running`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998314981
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999031667
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999035413
+      }
+    ],
+    "6.8 Write property test for PID file round-trip": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998315162
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999042694
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999159761
+      }
+    ],
+    "6.9 Implement `_start_capture(sniff_id, mode)` and `_stop_capture()`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998315476
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999046192
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999163482
+      }
+    ],
+    "6.10 Write property test for Auto-detect omits --interface flag": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998315626
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999167680
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999172313
+      }
+    ],
+    "7.1 Implement `_render_control_bar()`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998315771
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999175920
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999250486
+      }
+    ],
+    "7.2 Write property test for button disabled-state consistency": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998315920
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999254530
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999258272
+      }
+    ],
+    "7.3 Prepend `_render_control_bar()` call in `live_monitoring.py`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998316198
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999564241
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999572601
+      }
+    ],
+    "8.1 Unit test: `find_free_port` success path (8501 free) and fallback path (OSError → OS port)": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998316357
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999579311
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999738101
+      }
+    ],
+    "8.2 Unit test: `wait_for_server` success path (HTTP 200 on first poll) and timeout path (all 30 polls fail → returns False)": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998316499
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999582929
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999742019
+      }
+    ],
+    "8.3 Unit test: `start_streamlit` constructs correct argv and passes `CREATE_NO_WINDOW`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998316638
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999586614
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001287301
+      }
+    ],
+    "8.4 Unit test: `_shutdown` terminates Streamlit proc and cleans up PID file": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998316891
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999590197
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001291851
+      }
+    ],
+    "8.5 Import smoke test: import `launch_app` with mocked `webview` and `tkinter`; verify no side effects (no process spawned)": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998317024
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999595583
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001296025
+      }
+    ],
+    "9.1 Unit test: `_capture_is_running` returns True with live process (psutil path) and False with dead process (cleans PID file)": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998317159
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999658835
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001300531
+      }
+    ],
+    "9.2 Unit test: `_start_capture` with specific interface builds correct full command": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998317290
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001304151
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001307788
+      }
+    ],
+    "9.3 Unit test: `_stop_capture` sends SIGTERM and deletes PID file; handles already-dead process gracefully": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998317439
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001315912
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001321903
+      }
+    ],
+    "10.1 Write property test for argv forwarding completeness": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998317737
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001326519
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001330332
+      }
+    ],
+    "10.2 Import smoke test: import `run_dashboard_friday` with mocked `streamlit` and `subprocess`; verify no process spawned on import": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998317926
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001334296
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001338129
+      }
+    ],
+    "11. Update README.md Quick Start section": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998318068
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001341980
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001382000
+      }
+    ],
+    "12. Final checkpoint — run full test suite and verify baseline": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998318235
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001386586
+      },
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797002350018
+      }
+    ],
+    "3. Implement `launch_app.py` core helpers": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796998618484
+      }
+    ],
+    "6. Implement control bar helpers in `src/dashboard/pages/live_monitoring.py`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999172438
+      }
+    ],
+    "7. Implement `_render_control_bar()` and wire it into `live_monitoring.py`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1796999572684
+      }
+    ],
+    "8. Write tests for `launch_app.py` in `tests/test_launch_app.py`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001296359
+      }
+    ],
+    "9. Write tests for control bar logic in `tests/test_live_monitoring_control_bar.py`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001322179
+      }
+    ],
+    "10. Write smoke test for `run_dashboard_friday.py` in `tests/test_run_dashboard.py`": [
+      {
+        "executionId": "94a2d957-a25d-463c-b3ad-0d99e22ead69",
+        "chatSessionId": "4a175df5-3415-4954-b0b0-6476d75177e2",
+        "timestamp": 1797001338431
+      }
+    ]
+  }
+}

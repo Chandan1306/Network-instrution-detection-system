@@ -24,5 +24,5 @@ print()
 # --- Launch Streamlit programmatically so the config override stays in scope ---
 from streamlit.web import cli as st_cli
 app_path = os.path.join(_base, 'src', 'dashboard', 'app.py')
-sys.argv = ['streamlit', 'run', app_path, '--server.headless', 'true']
+sys.argv = ['streamlit', 'run', app_path, '--server.headless', 'true'] + sys.argv[1:]
 st_cli.main()

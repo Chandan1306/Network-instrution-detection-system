@@ -3,7 +3,9 @@
 # No real network traffic is generated.
 import streamlit as st
 from datetime import timezone
+from src.dashboard.theme import inject_soc_css, style_plotly_fig
 
+inject_soc_css()
 st.title("🎯 Attack Simulation Panel")
 st.caption(
     "Demonstrates all five rule-based detection scenarios. "
@@ -184,6 +186,220 @@ for key, label, cls in ML_CLASSES:
             st.caption("ℹ️ No new SQLite row (models predicted BENIGN or write was skipped).")
 
         st.caption("⚠️ HELD-OUT DATASET SIMULATION — not from live network capture.")
+
+st.divider()
+
+# ---------------------------------------------------------------------------
+# .pcap Upload Scanner
+# ---------------------------------------------------------------------------
+st.header("\U0001f4c2 Upload .pcap Capture for Instant Scan")
+st.caption(
+    "Upload a `.pcap` or `.pcapng` file. The tool extracts flows using the "
+    "live feature pipeline, scores them with the Rule Engine + RF/DT models, "
+    "and shows threat metrics with a downloadable CSV results file."
+)
+
+_gen_col, _up_col = st.columns([1, 3])
+
+with _gen_col:
+    if st.button("🧪 Generate Sample Test .pcap", key="btn_gen_pcap",
+                 help="Generates 60 realistic packets (HTTP, DNS, SYN-scan, UDP burst) with spaced timestamps and runs the scanner."):
+        try:
+            from scapy.all import IP, TCP, UDP, Ether, wrpcap
+            import os, time as _time
+            _pkts = []
+            _base = 1700000000.0  # fixed base timestamp for reproducibility
+
+            # --- 15 benign HTTP SYN packets (5 distinct flows, 3 pkts each) ---
+            for _f in range(5):
+                _sp = 50000 + _f
+                for _i in range(3):
+                    _p = Ether() / IP(src=f"192.168.1.{_f+10}", dst="93.184.216.34") /                          TCP(sport=_sp, dport=80, flags="S", seq=_i)
+                    _p.time = _base + _f * 2.0 + _i * 0.2
+                    _pkts.append(_p)
+
+            # --- 5 DNS UDP queries (benign) ---
+            for _i in range(5):
+                _p = Ether() / IP(src="192.168.1.100", dst="8.8.8.8") /                      UDP(sport=53000 + _i, dport=53)
+                _p.time = _base + 20.0 + _i * 0.5
+                _pkts.append(_p)
+
+            # --- 25-packet SYN port-scan burst (triggers SYN scan rule) ---
+            # All from same src, many dports, fast (< 0.5 s duration)
+            for _i in range(25):
+                _p = Ether() / IP(src="10.0.0.5", dst="192.168.1.1") /                      TCP(sport=12345, dport=20 + _i, flags="S")
+                _p.time = _base + 40.0 + _i * 0.01   # 25 pkts in 0.25 s
+                _pkts.append(_p)
+
+            # --- 15-packet high-rate UDP burst (may trigger high packet rate rule) ---
+            for _i in range(15):
+                _p = Ether() / IP(src="10.0.0.9", dst="10.0.0.1") /                      UDP(sport=60000, dport=12345)
+                _p.time = _base + 60.0 + _i * 0.0001  # very fast
+                _pkts.append(_p)
+            _sample_path = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                "..", "reports_friday", "sample_capture.pcap"
+            )
+            _sample_path = os.path.normpath(_sample_path)
+            os.makedirs(os.path.dirname(_sample_path), exist_ok=True)
+            wrpcap(_sample_path, _pkts)
+            st.session_state["_pcap_sample_path"] = _sample_path
+            st.success(f"Generated {len(_pkts)}-packet sample at `{_sample_path}`")
+            st.rerun()
+        except Exception as _ge:
+            st.error(f"Sample generation failed: {_ge}")
+
+    if "_pcap_sample_path" in st.session_state:
+        st.caption(f"Sample ready: `{st.session_state['_pcap_sample_path']}`")
+
+with _up_col:
+    _pcap_file = st.file_uploader(
+        "Drop a .pcap or .pcapng file here (or generate a sample above)",
+        type=["pcap", "pcapng"],
+        key="pcap_upload",
+    )
+
+if _pcap_file is not None:
+    with st.spinner("Extracting flows & running analysis?"):
+        try:
+            import tempfile, os, collections
+            import pandas as pd
+            import plotly.graph_objects as go
+
+            # Write upload to a temp file so Scapy can open it
+            with tempfile.NamedTemporaryFile(
+                suffix=".pcap", delete=False
+            ) as _tmp:
+                _tmp.write(_pcap_file.read())
+                _tmp_path = _tmp.name
+
+            # ?? Flow extraction via Scapy ?????????????????????????????
+            try:
+                from scapy.all import rdpcap
+                from src.live.flow_tracker import Flow_Tracker
+                from src.live.live_rule_engine import Live_Rule_Engine
+                from src.live.feature_constants import ALL_69_FEATURES
+
+                _pkts = rdpcap(_tmp_path)
+                _tracker = Flow_Tracker(max_flows=50_000, flow_timeout=300)
+
+                for _pkt in _pkts:
+                    try:
+                        from scapy.all import IP, TCP, UDP
+                        if not _pkt.haslayer(IP):
+                            continue
+                        _ip = _pkt[IP]
+                        _proto = _ip.proto
+                        _tcp_fl = 0; _tcp_win = -1; _sport = 0; _dport = 0
+                        _ip_hlen = (_ip.ihl * 4) if _ip.ihl else 20
+                        _trans_hlen = 0
+                        if _proto == 6 and _pkt.haslayer(TCP):
+                            _t = _pkt[TCP]; _sport = _t.sport; _dport = _t.dport
+                            _tcp_fl = int(_t.flags); _tcp_win = int(_t.window)
+                            _trans_hlen = (_t.dataofs * 4) if _t.dataofs else 20
+                        elif _proto == 17 and _pkt.haslayer(UDP):
+                            from scapy.all import UDP as _UDP2
+                            _u = _pkt[_UDP2]; _sport = _u.sport; _dport = _u.dport
+                            _trans_hlen = 8
+                        _tracker.update(
+                            _ip.src, _ip.dst, _sport, _dport, _proto,
+                            len(_pkt), _ip_hlen + _trans_hlen, _tcp_fl,
+                            float(_pkt.time), ip_hdr_len=_ip_hlen, tcp_window=_tcp_win,
+                        )
+                    except Exception:
+                        pass
+
+                # flush_all() returns all rows AND empties _flows.
+                # snapshot() after flush_all() would return 0 rows.
+                # Build DataFrame from flush_all() return value directly.
+                _snap = pd.DataFrame()  # ensure always defined
+                _flushed_rows = _tracker.flush_all()
+                if _flushed_rows:
+                    _snap = pd.DataFrame(_flushed_rows)
+                    for _col in ALL_69_FEATURES:
+                        if _col not in _snap.columns:
+                            _snap[_col] = 0.0
+                    _snap = _snap.fillna(0.0)
+                _rule_engine = Live_Rule_Engine()
+                if not _snap.empty:
+                    _snap = _rule_engine.analyze(_snap)
+                _n_flows = len(_snap)
+
+            except ImportError as _ie:
+                st.error(f"Scapy not available for pcap reading: {_ie}")
+                _snap = pd.DataFrame(); _n_flows = 0
+            except Exception as _ex:
+                st.error(f"Flow extraction error: {_ex}")
+                _snap = pd.DataFrame(); _n_flows = 0
+            finally:
+                try:
+                    os.unlink(_tmp_path)
+                except Exception:
+                    pass
+
+            # ?? ML inference ?????????????????????????????????????????
+            _ml_results = []
+            if not _snap.empty:
+                try:
+                    from src.live.inference import Live_Inferencer
+                    _inf = Live_Inferencer(min_packets=1)
+                    for _, _row in _snap.iterrows():
+                        try:
+                            _vec = _row[ALL_69_FEATURES].to_numpy(dtype=float).reshape(1, -1)
+                            _preds = _inf.predict_batch([dict(_row)])
+                            if _preds:
+                                _ml_results.append(_preds[0])
+                        except Exception:
+                            pass
+                except Exception as _mle:
+                    st.warning(f"ML inference unavailable: {_mle}")
+
+            # ?? KPI summary ???????????????????????????????????????????
+            _alerts = []
+            if "rule_alert" in _snap.columns:
+                _alerts = [str(v) for v in _snap["rule_alert"] if str(v) != "Normal"]
+            _n_rule_alerts = len(_alerts)
+            _n_ml_attacks  = sum(1 for p in _ml_results if getattr(p, "is_attack", False))
+            _alert_counts  = collections.Counter(_alerts)
+
+            st.subheader("Scan Results")
+            _c1, _c2, _c3, _c4 = st.columns(4)
+            _c1.metric("Flows extracted",  f"{_n_flows:,}")
+            _c2.metric("Rule alerts",       f"{_n_rule_alerts:,}")
+            _c3.metric("ML attack signals", f"{_n_ml_attacks:,}")
+            _c4.metric("Total packets",     f"{len(_pkts):,}" if "_pkts" in dir() else "?")
+
+            # Rule alert breakdown chart
+            if _alert_counts:
+                _alert_fig = go.Figure(go.Bar(
+                    y=list(_alert_counts.keys()),
+                    x=list(_alert_counts.values()),
+                    orientation="h",
+                    marker_color="#FF4D6D",
+                    hovertemplate="%{y}: %{x}<extra></extra>",
+                ))
+                _alert_fig.update_layout(title_text="Rule Alerts by Type", height=max(160, len(_alert_counts)*36))
+                style_plotly_fig(_alert_fig)
+                st.plotly_chart(_alert_fig, use_container_width=True, config={"displayModeBar": False})
+
+            # Downloadable results CSV
+            if not _snap.empty:
+                _out_cols = [c for c in
+                    ["Source IP", "Destination IP", "Source Port", "Protocol",
+                     "Total Fwd Packets", "Total Backward Packets",
+                     "Flow Duration", "rule_alert"] if c in _snap.columns]
+                _csv_bytes = _snap[_out_cols].to_csv(index=False).encode()
+                st.download_button(
+                    "\U0001f4e5 Download Flow Results (.csv)",
+                    data=_csv_bytes,
+                    file_name=f"pcap_scan_{_pcap_file.name.replace('.', '_')}.csv",
+                    mime="text/csv",
+                )
+            else:
+                st.info("No flows extracted from this capture file.")
+
+        except Exception as _outer_ex:
+            st.error(f"Scan failed: {_outer_ex}")
 
 st.divider()
 st.markdown("### How this works")

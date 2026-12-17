@@ -1,4 +1,4 @@
-﻿"""
+"""
 Utility functions for the Traffic Overview dashboard page (Task 10.1).
 
 All functions in this module are pure Python (no Streamlit calls) so they
@@ -229,6 +229,7 @@ def build_class_bar_chart(df: pd.DataFrame, label_col: str) -> go.Figure:
         y="Flow Count",
         title="Flow Count by Attack Class",
         labels={"Attack Class": "Attack Class", "Flow Count": "Flow Count"},
+        color_discrete_sequence=["#06B6D4"],
     )
     fig.update_layout(xaxis_tickangle=-40)
     return fig
@@ -236,34 +237,29 @@ def build_class_bar_chart(df: pd.DataFrame, label_col: str) -> go.Figure:
 
 def build_timeline_chart(df: pd.DataFrame, timestamp_col: str) -> Optional[go.Figure]:
     """
-    Build the "Traffic Volume Over Time" line chart using 1-minute time
-    buckets (Requirement 6.4).
-
-    Returns None if the timestamp column cannot be parsed as datetime
-    (silently omit the chart per Requirement 6.4).
-
-    Parameters:
-        df            (pd.DataFrame): Combined display DataFrame.
-        timestamp_col (str):          Name of the Timestamp column.
-
-    Returns:
-        plotly.graph_objects.Figure | None
+    Build the "Traffic Volume Over Time" line chart (Requirement 6.4).
+    Upgraded: smooth cyan gradient fill under the line.
     """
     try:
         ts = pd.to_datetime(df[timestamp_col], errors="coerce")
-        # Drop rows where parsing failed
         ts = ts.dropna()
         if ts.empty:
             return None
-        # Bucket into 1-minute bins
         bucketed = ts.dt.floor("min").value_counts().sort_index().reset_index()
         bucketed.columns = ["Time (1-min bucket)", "Flow Count"]
-        fig = px.line(
-            bucketed,
-            x="Time (1-min bucket)",
-            y="Flow Count",
-            title="Traffic Volume Over Time",
-            labels={"Time (1-min bucket)": "Time", "Flow Count": "Flow Count"},
+        fig = go.Figure(go.Scatter(
+            x=bucketed["Time (1-min bucket)"],
+            y=bucketed["Flow Count"],
+            mode="lines",
+            fill="tozeroy",
+            fillcolor="rgba(6, 182, 212, 0.14)",
+            line=dict(color="#06B6D4", width=2),
+            hovertemplate="%{x|%H:%M}: %{y} flows<extra></extra>",
+        ))
+        fig.update_layout(
+            title_text="Traffic Volume Over Time",
+            xaxis_title="Time",
+            yaxis_title="Flow Count",
         )
         return fig
     except Exception:

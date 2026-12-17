@@ -6,3 +6,4 @@ matplotlib
 plotly
 joblib
 scapy>=2.5.0
+pywebview

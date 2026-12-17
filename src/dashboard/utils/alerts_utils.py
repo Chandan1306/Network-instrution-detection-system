@@ -1,4 +1,4 @@
-﻿"""
+"""
 Utility functions for the Security Alerts dashboard page (Task 12.1).
 
 All functions in this module are pure Python (no Streamlit calls) so they
@@ -107,24 +107,29 @@ def apply_filters(
 
 def build_severity_pie(df: pd.DataFrame) -> go.Figure:
     """
-    Build the "Alert Distribution by Severity" pie chart (Requirement 8.3).
-
-    Parameters:
-        df (pd.DataFrame): Filtered alerts DataFrame (at least one row).
-
-    Returns:
-        plotly.graph_objects.Figure
+    Build the "Alert Distribution by Severity" donut chart (Requirement 8.3).
+    Upgraded: hole=0.62, unified severity palette, total count centered.
     """
     counts = df["severity"].astype(str).value_counts().reset_index()
     counts.columns = ["Severity", "Count"]
-    fig = px.pie(
-        counts,
-        names="Severity",
-        values="Count",
-        title="Alert Distribution by Severity",
+    _PAL = {"high": "#EF4444", "medium": "#F59E0B", "low": "#10B981"}
+    colors = [_PAL.get(str(s).lower(), "#06B6D4") for s in counts["Severity"]]
+    total = int(counts["Count"].sum())
+    fig = go.Figure(go.Pie(
+        labels=counts["Severity"],
+        values=counts["Count"],
+        hole=0.62,
+        marker=dict(colors=colors, line=dict(color="#090D16", width=2)),
+        textinfo="percent+label",
+        hovertemplate="%{label}: %{value} (%{percent})<extra></extra>",
+    ))
+    fig.add_annotation(
+        text=f"<b>{total}</b><br><span>alerts</span>",
+        x=0.5, y=0.5, showarrow=False,
+        font=dict(size=22, color="#E2E8F0"),
     )
+    fig.update_layout(title_text="Alert Distribution by Severity", showlegend=True)
     return fig
-
 
 def build_attack_type_bar(df: pd.DataFrame) -> go.Figure:
     """
@@ -144,6 +149,7 @@ def build_attack_type_bar(df: pd.DataFrame) -> go.Figure:
         y="Count",
         title="Alert Count by Attack Type",
         labels={"Attack Type": "Attack Type", "Count": "Count"},
+        color_discrete_sequence=["#06B6D4"],
     )
     fig.update_layout(xaxis_tickangle=-40)
     return fig

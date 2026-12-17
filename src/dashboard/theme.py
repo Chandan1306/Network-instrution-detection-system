@@ -1,0 +1,430 @@
+"""
+theme.py - Cyber-SOC dark theme helpers for the NIDS dashboard.
+
+Provides:
+  inject_soc_css()      - injects CSS for dark KPI cards, severity pills,
+                          sidebar branding, and hides Streamlit chrome.
+  style_plotly_fig(fig) - applies a unified dark transparent layout to any
+                          Plotly Figure so all charts match the SOC aesthetic.
+  compute_threat_score(severity_counts, total_detections)
+                        - returns (score 0-100, level str) for the gauge.
+  generate_soc_report_html(status, severity_counts, rows, generated_at_ist)
+                        - builds a self-contained dark HTML incident report.
+"""
+
+from __future__ import annotations
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+# ---------------------------------------------------------------------------
+# IST helper (duplicated here so theme.py has zero project-import deps
+# and can be tested without Streamlit or Scapy installed)
+# ---------------------------------------------------------------------------
+_IST = timezone(timedelta(hours=5, minutes=30))
+
+def _to_ist(ts_str: str) -> str:
+    if not ts_str:
+        return str(ts_str) if ts_str is not None else "\u2014"
+    try:
+        dt = datetime.fromisoformat(str(ts_str))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(_IST).strftime("%Y-%m-%d %H:%M:%S IST (UTC+05:30)")
+    except Exception:
+        return str(ts_str)
+
+
+# ---------------------------------------------------------------------------
+# CSS injection
+# ---------------------------------------------------------------------------
+_SOC_CSS = """
+<style>
+/* -- Hide Streamlit chrome ----------------------------------------- */
+#MainMenu, .stDeployButton, footer,
+[data-testid="stToolbar"], [data-testid="stDecoration"] {
+    display: none !important;
+    visibility: hidden !important;
+}
+[data-testid="stSidebarCollapsedControl"] {
+    display: flex !important;
+    visibility: visible !important;
+}
+/* -- Main background ------------------------------------------------ */
+[data-testid="stAppViewContainer"] > .main {
+    background-color: #090D16 !important;
+}
+/* -- Sidebar -------------------------------------------------------- */
+[data-testid="stSidebar"] {
+    background: #0B1120 !important;
+    border-right: 1px solid #1E293B !important;
+}
+/* -- Block container padding --------------------------------------- */
+.block-container {
+    padding-top: 2.75rem !important;
+    padding-bottom: 2rem !important;
+    max-width: 100% !important;
+}
+/* -- Glassmorphism metric cards ------------------------------------ */
+[data-testid="stMetric"] {
+    background: rgba(17, 24, 39, 0.90) !important;
+    backdrop-filter: blur(10px) !important;
+    -webkit-backdrop-filter: blur(10px) !important;
+    border: 1px solid #1E293B !important;
+    border-left: 3px solid #06B6D4 !important;
+    border-radius: 10px !important;
+    padding: 0.75rem 1rem !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+[data-testid="stMetric"]:hover {
+    border-color: rgba(6, 182, 212, 0.55) !important;
+    box-shadow: 0 0 14px rgba(6, 182, 212, 0.14) !important;
+}
+[data-testid="stMetricLabel"] > div {
+    font-size: 0.72rem !important;
+    letter-spacing: 0.08em !important;
+    color: #94A3B8 !important;
+    text-transform: uppercase !important;
+}
+[data-testid="stMetricValue"] > div {
+    font-size: clamp(0.85rem, 1.4vw, 1.5rem) !important;
+    font-weight: 700 !important;
+    color: #E2E8F0 !important;
+    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace !important;
+    font-variant-numeric: tabular-nums !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+/* -- Tables: monospace numbers ------------------------------------- */
+[data-testid="stDataFrame"] td {
+    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace !important;
+    font-variant-numeric: tabular-nums !important;
+    font-size: 0.82rem !important;
+}
+/* -- Severity badges ----------------------------------------------- */
+.sev-high   { background: #EF4444; color: #fff;  padding: 2px 9px;
+               border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
+.sev-medium { background: #F59E0B; color: #111; padding: 2px 9px;
+               border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
+.sev-low    { background: #10B981; color: #111; padding: 2px 9px;
+               border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
+/* -- SOC command banner -------------------------------------------- */
+.soc-banner {
+    background: rgba(11, 17, 32, 0.92);
+    backdrop-filter: blur(12px);
+    border: 1px solid #1E293B;
+    border-radius: 8px;
+    padding: 0.45rem 1rem;
+    margin-bottom: 0.6rem;
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    font-size: 0.75rem;
+    color: #94A3B8;
+    letter-spacing: 0.05em;
+}
+.soc-banner .engine-active  { color: #06B6D4; font-weight: 700; }
+.soc-banner .engine-standby { color: #475569; }
+.soc-banner .pipeline-label { color: #E2E8F0; font-weight: 600; }
+/* -- Expander ------------------------------------------------------- */
+[data-testid="stExpander"] {
+    background: rgba(17, 24, 39, 0.80) !important;
+    backdrop-filter: blur(8px) !important;
+    border: 1px solid #1E293B !important;
+    border-radius: 8px !important;
+}
+/* -- Buttons -------------------------------------------------------- */
+[data-testid="stButton"] > button {
+    border: 1px solid rgba(6, 182, 212, 0.35) !important;
+    border-radius: 6px !important;
+    background: rgba(6, 182, 212, 0.07) !important;
+    color: #E2E8F0 !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.03em !important;
+    transition: all 0.15s ease !important;
+}
+[data-testid="stButton"] > button:hover {
+    background: rgba(6, 182, 212, 0.16) !important;
+    border-color: rgba(6, 182, 212, 0.65) !important;
+    box-shadow: 0 0 10px rgba(6, 182, 212, 0.20) !important;
+}
+/* -- Selectbox ------------------------------------------------------ */
+[data-testid="stSelectbox"] > div > div {
+    background: rgba(17, 24, 39, 0.92) !important;
+    border-color: rgba(6, 182, 212, 0.25) !important;
+    border-radius: 6px !important;
+}
+/* -- Dividers ------------------------------------------------------- */
+hr { border-color: #1E293B !important; }
+/* -- Sidebar status pill -------------------------------------------- */
+.sidebar-status-active  { color: #10B981; font-size: 0.78rem; font-weight: 600; }
+.sidebar-status-standby { color: #475569; font-size: 0.78rem; }
+</style>
+"""
+
+
+def inject_soc_css() -> None:
+    """Inject Cyber-SOC custom CSS.  Call once per page at the top."""
+    try:
+        import streamlit as st
+        st.markdown(_SOC_CSS, unsafe_allow_html=True)
+    except ImportError:
+        pass   # allow import in non-Streamlit test contexts
+
+
+def render_soc_banner(engine_active: bool = False) -> None:
+    """
+    Render a slim command-center banner line:
+      ? ENGINE ACTIVE | Hybrid Pipeline: 5-Rule Heuristic + RF/DT | AEGIS NIDS v2
+    When engine_active=False shows ? ENGINE STANDBY instead.
+    """
+    try:
+        import streamlit as st
+        status_cls  = "engine-active"  if engine_active else "engine-standby"
+        status_dot  = "●" if engine_active else "○"
+        status_txt  = "ENGINE ACTIVE" if engine_active else "ENGINE STANDBY"
+        html = (
+            f'<div class="soc-banner">'
+            f'<span class="{status_cls}">{status_dot} {status_txt}</span>'
+            f'<span>|</span>'
+            f'<span class="pipeline-label">Hybrid Pipeline: 5-Rule Heuristic + RF/DT</span>'
+            f'<span>|</span>'
+            f'<span>AEGIS NIDS v2</span>'
+            f'</div>'
+        )
+        st.markdown(html, unsafe_allow_html=True)
+    except ImportError:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# Plotly dark-SOC figure styling
+# ---------------------------------------------------------------------------
+_DARK_GRID = "#1E293B"
+_FONT_COL  = "#E5E7EB"
+
+def style_plotly_fig(fig) -> None:  # mutates in-place, also returns fig
+    """
+    Apply a unified dark-transparent Cyber-SOC layout to *fig*.
+    Mutates the figure in-place and returns it for chaining.
+    """
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(17,24,39,0.65)",
+        font=dict(color=_FONT_COL, family="Inter, ui-sans-serif, sans-serif"),
+        title_font=dict(color=_FONT_COL, size=15),
+        legend=dict(
+            bgcolor="rgba(17,24,39,0.6)",
+            bordercolor="rgba(0,245,212,0.2)",
+            borderwidth=1,
+            font=dict(color=_FONT_COL),
+        ),
+        xaxis=dict(
+            gridcolor=_DARK_GRID,
+            zerolinecolor=_DARK_GRID,
+            tickfont=dict(color=_FONT_COL),
+            title_font=dict(color=_FONT_COL),
+        ),
+        yaxis=dict(
+            gridcolor=_DARK_GRID,
+            zerolinecolor=_DARK_GRID,
+            tickfont=dict(color=_FONT_COL),
+            title_font=dict(color=_FONT_COL),
+        ),
+        margin=dict(l=20, r=20, t=50, b=20),
+    )
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# Threat score / level calculation
+# ---------------------------------------------------------------------------
+def compute_threat_score(
+    severity_counts: dict,
+    total_detections: int,
+) -> tuple[int, str]:
+    """
+    Compute a 0-100 threat posture score from severity counts and total events.
+
+    Weights:
+        high   = 10 pts each (capped at 50)
+        medium =  3 pts each (capped at 30)
+        low    =  1 pt  each (capped at 20)
+    Then clamp to [0, 100].
+
+    Returns:
+        (score: int, level: str)  level in {"SECURE", "ELEVATED", "CRITICAL"}
+    """
+    high   = int(severity_counts.get("high",   0))
+    medium = int(severity_counts.get("medium", 0))
+    low    = int(severity_counts.get("low",    0))
+
+    score = min(high * 10, 60) + min(medium * 3, 30) + min(low * 1, 10)
+    score = min(score, 100)
+
+    if score >= 60:
+        level = "CRITICAL"
+    elif score >= 25:
+        level = "ELEVATED"
+    else:
+        level = "SECURE"
+
+    return score, level
+
+
+def build_threat_gauge(score: int, level: str):
+    """
+    Return a Plotly Figure with a dark radial Threat Posture Gauge.
+    Score 0-100; colour driven by level.
+    """
+    try:
+        import plotly.graph_objects as go
+    except ImportError:
+        return None
+
+    colour = {"SECURE": "#00F5D4", "ELEVATED": "#FFB703", "CRITICAL": "#FF4D6D"}.get(
+        level, "#00F5D4"
+    )
+    fig = go.Figure(
+        go.Indicator(
+            mode="gauge+number+delta",
+            value=score,
+            title={"text": f"Threat Posture: <b>{level}</b>",
+                   "font": {"color": colour, "size": 14}},
+            gauge={
+                "axis": {"range": [0, 100],
+                         "tickcolor": "#9CA3AF",
+                         "tickfont": {"color": "#9CA3AF"}},
+                "bar":  {"color": colour, "thickness": 0.3},
+                "bgcolor": "rgba(17,24,39,0.8)",
+                "bordercolor": "rgba(0,245,212,0.2)",
+                "steps": [
+                    {"range": [0,  25], "color": "rgba(0,245,212,0.08)"},
+                    {"range": [25, 60], "color": "rgba(255,183,3,0.08)"},
+                    {"range": [60,100], "color": "rgba(255,77,109,0.08)"},
+                ],
+                "threshold": {
+                    "line": {"color": colour, "width": 2},
+                    "thickness": 0.75,
+                    "value": score,
+                },
+            },
+            number={"font": {"color": colour, "size": 28}, "suffix": " / 100"},
+        )
+    )
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        height=220,
+        margin=dict(l=20, r=20, t=40, b=10),
+    )
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# SOC Incident Report HTML generator
+# ---------------------------------------------------------------------------
+def generate_soc_report_html(
+    status: Optional[dict],
+    severity_counts: dict,
+    rows: list,
+    generated_at_ist: str,
+) -> str:
+    """
+    Build a self-contained dark-printable HTML SOC Incident Report.
+
+    Parameters
+    ----------
+    status          : capture_status dict (or None)
+    severity_counts : {severity: count}
+    rows            : list of detection dicts (detected_at already in IST)
+    generated_at_ist: pre-formatted IST generation timestamp string
+
+    Returns
+    -------
+    str : complete HTML document
+    """
+    high   = severity_counts.get("high",   0)
+    medium = severity_counts.get("medium", 0)
+    low    = severity_counts.get("low",    0)
+    total  = high + medium + low
+
+    iface   = (status or {}).get("interface", "—") or "—"
+    packets = (status or {}).get("total_packets", 0)
+    b_bytes = (status or {}).get("total_bytes", 0)
+
+    # Build rows HTML
+    row_html = ""
+    for r in rows[:100]:           # cap at 100 in the report
+        det_at  = r.get("detected_at", "—")
+        label   = r.get("label",    r.get("Label",   "—"))
+        sev_raw = str(r.get("severity", r.get("Severity", "—"))).lower()
+        src_ip  = r.get("source_ip", r.get("Src IP", "—"))
+        sev_cls = {"high": "sev-high", "medium": "sev-medium", "low": "sev-low"}.get(
+            sev_raw, ""
+        )
+        sev_disp = sev_raw.upper() if sev_raw != "—" else "—"
+        row_html += (
+            f"<tr><td>{det_at}</td><td>{label}</td>"
+            f"<td><span class='{sev_cls}'>{sev_disp}</span></td>"
+            f"<td>{src_ip}</td></tr>\n"
+        )
+
+    if not row_html:
+        row_html = "<tr><td colspan='4' style='text-align:center;color:#9CA3AF'>No detections recorded.</td></tr>"
+
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AEGIS NIDS – SOC Incident Report</title>
+<style>
+  body {{ background:#0A0E17; color:#E5E7EB; font-family:Inter,sans-serif; margin:0; padding:2rem; }}
+  h1   {{ color:#00F5D4; letter-spacing:.08em; margin-bottom:.25rem; }}
+  h2   {{ color:#00F5D4; font-size:1rem; letter-spacing:.06em; border-bottom:1px solid rgba(0,245,212,.22);
+           padding-bottom:.4rem; margin-top:2rem; }}
+  .meta {{ font-size:.85rem; color:#9CA3AF; margin-bottom:1.5rem; }}
+  .kpi-row {{ display:flex; gap:1rem; flex-wrap:wrap; margin:1rem 0; }}
+  .kpi {{ background:linear-gradient(145deg,#111827,#0D1320);
+           border:1px solid rgba(0,245,212,.22); border-radius:10px;
+           padding:.75rem 1.25rem; min-width:120px; }}
+  .kpi-label {{ font-size:.7rem; text-transform:uppercase; letter-spacing:.05em; color:#9CA3AF; }}
+  .kpi-value {{ font-size:1.4rem; font-weight:700; color:#E5E7EB; margin-top:.2rem; }}
+  table {{ width:100%; border-collapse:collapse; font-size:.85rem; margin-top:.75rem; }}
+  th    {{ background:#111827; color:#9CA3AF; text-align:left; padding:.5rem .75rem;
+           text-transform:uppercase; font-size:.72rem; letter-spacing:.05em; }}
+  td    {{ padding:.45rem .75rem; border-bottom:1px solid rgba(255,255,255,.06); }}
+  tr:hover td {{ background:rgba(0,245,212,.04); }}
+  .sev-high   {{ background:#FF4D6D; color:#fff; padding:1px 7px; border-radius:10px; font-size:.78rem; }}
+  .sev-medium {{ background:#FFB703; color:#111; padding:1px 7px; border-radius:10px; font-size:.78rem; }}
+  .sev-low    {{ background:#00F5D4; color:#111; padding:1px 7px; border-radius:10px; font-size:.78rem; }}
+  @media print {{ body {{ background:#fff; color:#000; }} h1,h2 {{ color:#000; }} }}
+</style>
+</head>
+<body>
+<h1>🛡️ AEGIS NIDS — SOC Incident Report</h1>
+<p class="meta">Generated: {generated_at_ist} &nbsp;|&nbsp; Interface: {iface}</p>
+
+<h2>CAPTURE SUMMARY</h2>
+<div class="kpi-row">
+  <div class="kpi"><div class="kpi-label">Total Packets</div><div class="kpi-value">{packets:,}</div></div>
+  <div class="kpi"><div class="kpi-label">Total Bytes</div><div class="kpi-value">{b_bytes:,}</div></div>
+  <div class="kpi"><div class="kpi-label">🔴 High</div><div class="kpi-value">{high}</div></div>
+  <div class="kpi"><div class="kpi-label">🟠 Medium</div><div class="kpi-value">{medium}</div></div>
+  <div class="kpi"><div class="kpi-label">🟡 Low</div><div class="kpi-value">{low}</div></div>
+  <div class="kpi"><div class="kpi-label">Total Alerts</div><div class="kpi-value">{total}</div></div>
+</div>
+
+<h2>RECENT DETECTIONS (up to 100)</h2>
+<table>
+<thead><tr><th>Detected At (IST)</th><th>Label</th><th>Severity</th><th>Source IP</th></tr></thead>
+<tbody>
+{row_html}</tbody>
+</table>
+
+<p class="meta" style="margin-top:2rem;font-size:.75rem;">
+  CONFIDENTIAL — AEGIS NIDS automated SOC report. All timestamps in IST (UTC+05:30).
+</p>
+</body>
+</html>"""
+    return html

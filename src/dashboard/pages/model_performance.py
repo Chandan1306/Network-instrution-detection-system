@@ -13,6 +13,7 @@ Requirements covered: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6
 """
 
 import streamlit as st
+from src.dashboard.theme import inject_soc_css, style_plotly_fig
 
 from src.dashboard.utils.model_utils import (
     MSG_NO_MODELS,
@@ -28,6 +29,7 @@ from src.dashboard.utils.model_utils import (
     build_per_class_table,
 )
 
+inject_soc_css()
 st.header("Model Performance")
 
 # ---------------------------------------------------------------------------
@@ -106,7 +108,7 @@ cm_array, cm_classes, npy_error = _cached_read_npy(algorithm, _npy_classes)
 if cm_array is not None:
     st.subheader("Confusion Matrix")
     st.plotly_chart(
-        build_confusion_heatmap_from_array(cm_array, cm_classes),
+        style_plotly_fig(build_confusion_heatmap_from_array(cm_array, cm_classes)),
         use_container_width=True,
     )
 else:
@@ -116,7 +118,7 @@ else:
         st.error(png_error)
     else:
         st.subheader("Confusion Matrix")
-        st.image(png_bytes, use_container_width=True)
+        st.image(png_bytes, use_container_width=True, config={"displayModeBar": False})
 
 # ---------------------------------------------------------------------------
 # Step 5: Per-class metrics table (Requirement 7.4)

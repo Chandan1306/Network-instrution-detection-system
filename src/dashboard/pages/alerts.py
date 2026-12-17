@@ -1,4 +1,4 @@
-﻿"""
+"""
 Security Alerts page for the NIDS dashboard (Task 12.1).
 
 All data-loading, filtering, and chart-building logic lives in
@@ -9,6 +9,7 @@ Requirements covered: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7
 """
 
 import streamlit as st
+from src.dashboard.theme import inject_soc_css, style_plotly_fig
 
 from src.dashboard.utils.alerts_utils import (
     MSG_NO_ALERTS,
@@ -20,6 +21,7 @@ from src.dashboard.utils.alerts_utils import (
     build_attack_type_bar,
 )
 
+inject_soc_css()
 st.header("Security Alerts")
 
 # ---------------------------------------------------------------------------
@@ -78,10 +80,8 @@ st.dataframe(df_filtered, use_container_width=True, hide_index=True)
 chart_col1, chart_col2 = st.columns(2)
 
 chart_col1.plotly_chart(
-    build_severity_pie(df_filtered),
-    use_container_width=True,
+    style_plotly_fig(build_severity_pie(df_filtered)), use_container_width=True, config={"displayModeBar": False}
 )
 chart_col2.plotly_chart(
-    build_attack_type_bar(df_filtered),
-    use_container_width=True,
+    style_plotly_fig(build_attack_type_bar(df_filtered)), use_container_width=True, config={"displayModeBar": False}
 )

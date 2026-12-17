@@ -22,7 +22,21 @@ python -m venv venv
 # 3. Done — no dataset download needed to run the dashboard
 ```
 
-### Run the project
+### Desktop App (recommended)
+
+**Double-click `Start_NIDS_App.bat`** (at the project root) to launch the NIDS desktop window. The batch file:
+- Auto-elevates to Administrator (required for live packet capture)
+- Opens the dashboard in a native Edge WebView2 window
+- Enables the in-app **Live Capture Controls** panel (Start/Stop capture without opening a terminal)
+
+Alternatively, run directly:
+```powershell
+.\venv\Scripts\python.exe launch_app.py
+```
+
+> **Note — Npcap required for live capture:** Download and install [Npcap](https://npcap.com) before using the Live Capture Controls. The dashboard, model performance, and simulation pages work without Npcap.
+
+### Run the project (alternative — Streamlit only)
 
 **Launch the Streamlit dashboard** (opens at http://localhost:8501):
 
