@@ -475,3 +475,16 @@ class TestSamplePcapTimestamps(unittest.TestCase):
             src = f.read()
         self.assertIn("_friendly_iface", src)
         self.assertIn("list_interfaces", src)
+
+    def test_model_performance_st_image_has_no_plotly_config_kwarg(self):
+        import ast
+        with open(r"src\dashboard\pages\model_performance.py", "r", encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "image"
+            ):
+                kw_names = {kw.arg for kw in node.keywords}
+                self.assertNotIn("config", kw_names, "st.image() does not accept config=")

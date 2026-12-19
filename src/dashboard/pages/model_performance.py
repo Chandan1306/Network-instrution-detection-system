@@ -118,8 +118,7 @@ else:
         st.error(png_error)
     else:
         st.subheader("Confusion Matrix")
-        st.image(png_bytes, use_container_width=True, config={"displayModeBar": False})
-
+        st.image(png_bytes, use_container_width=True)
 # ---------------------------------------------------------------------------
 # Step 5: Per-class metrics table (Requirement 7.4)
 # ---------------------------------------------------------------------------
