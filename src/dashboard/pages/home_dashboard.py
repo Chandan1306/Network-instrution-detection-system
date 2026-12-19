@@ -12,7 +12,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from src.dashboard.theme import compute_threat_score, inject_soc_css
+from src.dashboard.theme import compute_threat_score, inject_soc_css, render_animated_table
 from src.live.capture_control import (
     MODE_DEMO as _MODE_DEMO,
     build_interface_options as _build_interface_options,
@@ -32,6 +32,32 @@ from src.settings import (
     is_private_or_local_ip,
     load_settings,
 )
+
+_REAL_STREAMLIT = isinstance(getattr(st, "__version__", None), str)
+
+
+def _cache_data_if_real(**cache_kwargs):
+    def _decorator(fn):
+        return st.cache_data(**cache_kwargs)(fn) if _REAL_STREAMLIT else fn
+
+    return _decorator
+
+
+def _cache_resource_if_real(fn):
+    return st.cache_resource(fn) if _REAL_STREAMLIT else fn
+
+
+@_cache_data_if_real(ttl=30, show_spinner=False)
+def _cached_interface_options(_fn_id: int):
+    return _build_interface_options()
+
+
+@_cache_resource_if_real
+def _get_connection_resolvers():
+    from src.live.enrichment import HostResolver, ProcessResolver
+    from src.live.threat_intel import ThreatIntelEngine
+
+    return ThreatIntelEngine(), ProcessResolver(), HostResolver()
 
 inject_soc_css()
 st.title("🏠 Home Network Protection")
@@ -65,17 +91,17 @@ else:
 # ---------------------------------------------------------------------------
 # 2. Protection Controls (Full Npcap Mode OR Non-Admin Connection Watch)
 # ---------------------------------------------------------------------------
-col_ctrl1, col_ctrl2, col_ctrl3 = st.columns([3, 2, 3])
+col_ctrl1, col_ctrl2, col_ctrl3 = st.columns([2, 3, 2])
 with col_ctrl1:
     st.metric("Protection Profile", settings.profile.title())
 with col_ctrl2:
-    st.metric("Mode", "Full Deep Packet" if admin_ok else "App Connection Watch")
+    st.metric("Mode", "Deep Packet" if admin_ok else "App Watch")
 with col_ctrl3:
     status_label = "🟢 Active" if capture_running else "⚪ Standby"
     st.metric("Live Sensor", status_label)
 
 if admin_ok:
-    display_names, sniff_ids = _build_interface_options()
+    display_names, sniff_ids = _cached_interface_options(id(_build_interface_options))
     default_idx = _wifi_default_index(display_names)
     selected_name = st.selectbox(
         "Network Adapter",
@@ -107,7 +133,13 @@ else:
 # Always allow instant App Connection Watch scan (works Admin or Non-Admin)
 if st.button("🔍 Check Active Apps & Connections Now", key="home_conn_scan"):
     with st.spinner("Scanning active OS network connections..."):
-        conns, conn_events = scan_active_connections(settings=settings)
+        _ti, _pr, _hr = _get_connection_resolvers()
+        conns, conn_events = scan_active_connections(
+            threat_intel=_ti,
+            proc_resolver=_pr,
+            host_resolver=_hr,
+            settings=settings,
+        )
         st.session_state["home_last_conns"] = conns
         if conn_events:
             store = Live_Event_Store(
@@ -123,7 +155,20 @@ if st.button("🔍 Check Active Apps & Connections Now", key="home_conn_scan"):
 conns_cached = st.session_state.get("home_last_conns")
 if conns_cached:
     with st.expander(f"🌐 Active App Connections ({len(conns_cached)})", expanded=False):
-        st.dataframe(pd.DataFrame(conns_cached), use_container_width=True, hide_index=True)
+        _conn_df = pd.DataFrame(conns_cached)
+        _flagged = sum(1 for c in conns_cached if c.get("Risk") not in ("Normal", "Trusted"))
+        _ncols = len(_conn_df.columns)
+        _footer = (
+            [(f"Active connections: {len(_conn_df)}", max(1, _ncols - 1)), (f"Flagged: {_flagged}", 1, True)]
+            if _ncols >= 2 else [(f"Active connections: {len(_conn_df)}", 1)]
+        )
+        render_animated_table(
+            _conn_df,
+            caption="Live OS sockets mapped to running applications and Threat-Intel reputation.",
+            footer_cells=_footer,
+            right_align_cols={"PID", "Port"},
+            max_rows=100,
+        )
 
 st.divider()
 

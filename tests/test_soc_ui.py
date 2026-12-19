@@ -365,6 +365,56 @@ class TestGlassmorphismCSS(unittest.TestCase):
         self.assertIn("prefers-reduced-motion", _SOC_CSS)
 
 
+class TestAnimatedTable(unittest.TestCase):
+    """build_animated_table_html() renders semantic HTML with escaping, caption, and footer."""
+
+    def test_empty_df_returns_empty_string(self):
+        import pandas as pd
+        from src.dashboard.theme import build_animated_table_html
+        self.assertEqual(build_animated_table_html(pd.DataFrame()), "")
+
+    def test_renders_available_columns_caption_and_footer(self):
+        import pandas as pd
+        from src.dashboard.theme import build_animated_table_html
+        df = pd.DataFrame([
+            {"Label": "DDoS", "Severity": "high", "Packets": 42},
+            {"Label": "PortScan", "Severity": "medium", "Packets": 12},
+        ])
+        html = build_animated_table_html(
+            df,
+            caption="Recent detections",
+            footer_cells=[("Total", 2), ("54", 1, True)],
+        )
+        self.assertIn("aegis-table", html)
+        self.assertIn("animation-delay:0.00s", html)
+        self.assertIn("animation-delay:0.05s", html)
+        self.assertIn("<caption>Recent detections</caption>", html)
+        self.assertIn("<tfoot>", html)
+        self.assertIn("sev-high", html)
+        self.assertIn("sev-medium", html)
+        self.assertIn(">54</td>", html)
+
+    def test_escapes_html_in_cells(self):
+        import pandas as pd
+        from src.dashboard.theme import build_animated_table_html
+        df = pd.DataFrame([{"App": "<script>xss</script>", "Port": 80}])
+        html = build_animated_table_html(df)
+        self.assertNotIn("<script>xss</script>", html)
+        self.assertIn("&lt;script&gt;xss&lt;/script&gt;", html)
+
+    def test_css_contains_row_animation_keyframes(self):
+        from src.dashboard.theme import _SOC_CSS
+        self.assertIn("aegisRowSlideIn", _SOC_CSS)
+        self.assertIn(".aegis-table", _SOC_CSS)
+
+    def test_sidebar_expand_button_not_hidden_by_toolbar_rule(self):
+        from src.dashboard.theme import _SOC_CSS
+        self.assertIn("stExpandSidebarButton", _SOC_CSS)
+        # Ensure stToolbar is kept visible so stExpandSidebarButton works when collapsed
+        toolbar_block = _SOC_CSS[_SOC_CSS.index('[data-testid="stToolbar"] {'):]
+        self.assertIn("visibility: visible", toolbar_block[:200])
+
+
 class TestRenderSocBanner(unittest.TestCase):
 
     def test_import_no_error(self):

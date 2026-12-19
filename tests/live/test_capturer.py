@@ -277,3 +277,83 @@ class TestHandlePacket:
         pkt.haslayer.side_effect = lambda layer: layer is mock_sa.IP
         cb.side_effect = RuntimeError("boom")
         cap._handle_packet(pkt)   # must not raise
+
+
+# ---------------------------------------------------------------------------
+# Active physical adapter prioritization over disconnected / virtual clones
+# ---------------------------------------------------------------------------
+
+class TestListInterfacesActivePriority:
+
+    def test_win32_prioritizes_active_default_route_wifi_over_disconnected_clones(self):
+        from types import SimpleNamespace
+        from src.live import capturer
+
+        win_list = [
+            {
+                "name": "VPN - VPN Client",
+                "description": "VPN Client Adapter - VPN",
+                "guid": "{11111111-1111-1111-1111-111111111111}",
+                "ips": ["169.254.1.10"],
+            },
+            {
+                "name": "Wi-Fi 3",
+                "description": "Realtek WiFi 6 NIC #3",
+                "guid": "{22222222-2222-2222-2222-222222222222}",
+                "ips": ["169.254.140.53", "fe80::1"],
+            },
+            {
+                "name": "Wi-Fi",
+                "description": "Realtek WiFi 6 NIC",
+                "guid": "{33333333-3333-3333-3333-333333333333}",
+                "ips": ["2409:40f2::2", "10.220.131.134"],
+            },
+        ]
+        fake_stats = {
+            "VPN - VPN Client": SimpleNamespace(isup=False),
+            "Wi-Fi 3": SimpleNamespace(isup=False),
+            "Wi-Fi": SimpleNamespace(isup=True),
+        }
+        mock_sa = MagicMock()
+        mock_sa.get_if_list.return_value = [
+            r"\Device\NPF_{11111111-1111-1111-1111-111111111111}",
+            r"\Device\NPF_{22222222-2222-2222-2222-222222222222}",
+            r"\Device\NPF_{33333333-3333-3333-3333-333333333333}",
+        ]
+        fake_psutil = SimpleNamespace(net_if_stats=lambda: fake_stats)
+
+        with (
+            patch.object(capturer.sys, "platform", "win32"),
+            patch.object(capturer, "_import_scapy", return_value=mock_sa),
+            patch.object(capturer, "_get_windows_if_list", return_value=win_list),
+            patch.object(capturer, "_default_outbound_ip", return_value="10.220.131.134"),
+            patch.dict(sys.modules, {"scapy.all": mock_sa, "psutil": fake_psutil}),
+        ):
+            ifaces = capturer.list_interfaces()
+
+        assert len(ifaces) == 3
+        assert ifaces[0]["_win_name"] == "Wi-Fi"
+        assert ifaces[0]["_is_up"] is True
+        assert ifaces[-1]["_win_name"] == "VPN - VPN Client"
+
+    def test_wifi_default_index_skips_disconnected_clones(self):
+        from src.live.capture_control import wifi_default_index
+
+        names = [
+            "Auto-detect",
+            "Realtek WiFi 6 NIC #3 [Wi-Fi 3 • Disconnected]",
+            "Realtek WiFi 6 NIC [Wi-Fi • 10.220.131.134]",
+        ]
+        assert wifi_default_index(names) == 2
+
+    def test_format_iface_label_prefers_ipv4_over_ipv6(self):
+        from src.live.capture_control import _format_iface_label
+
+        label = _format_iface_label({
+            "name": "Realtek WiFi 6 NIC",
+            "sniff_id": r"\Device\NPF_{3}",
+            "_win_name": "Wi-Fi",
+            "_ips": ["2409:40f2:313:7fa8::1", "10.220.131.134"],
+            "_is_up": True,
+        })
+        assert label == "Realtek WiFi 6 NIC [Wi-Fi • 10.220.131.134]"

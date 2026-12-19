@@ -3,7 +3,7 @@
 # No real network traffic is generated.
 import streamlit as st
 from datetime import timezone
-from src.dashboard.theme import inject_soc_css, style_plotly_fig
+from src.dashboard.theme import inject_soc_css, style_plotly_fig, render_animated_table
 
 inject_soc_css()
 st.title("🎯 Attack Simulation Panel")
@@ -399,8 +399,23 @@ if _pcap_file is not None:
                     ["Source IP", "Destination IP", "Source Port", "Destination Port", "Protocol",
                      "Total Fwd Packets", "Total Backward Packets",
                      "Flow Duration", "rule_alert", "ml_prediction"] if c in _snap.columns]
-                st.dataframe(_snap[_out_cols], use_container_width=True, hide_index=True)
-                _csv_bytes = _snap[_out_cols].to_csv(index=False).encode()
+                _flow_df = _snap[_out_cols]
+                _ncols = len(_flow_df.columns)
+                _tot_fwd = int(pd.to_numeric(_flow_df["Total Fwd Packets"], errors="coerce").fillna(0).sum()) if "Total Fwd Packets" in _flow_df.columns else 0
+                _tot_bwd = int(pd.to_numeric(_flow_df["Total Backward Packets"], errors="coerce").fillna(0).sum()) if "Total Backward Packets" in _flow_df.columns else 0
+                _footer = (
+                    [(f"Total Flows: {len(_flow_df):,}", max(1, _ncols - 1)), (f"Pkts: {_tot_fwd + _tot_bwd:,}", 1, True)]
+                    if _ncols >= 2 else [(f"Total Flows: {len(_flow_df):,}", 1)]
+                )
+                render_animated_table(
+                    _flow_df,
+                    caption=f"Extracted capture flows scored by Rule Engine + ML (showing up to {min(100, len(_flow_df))}).",
+                    footer_cells=_footer,
+                    right_align_cols={"Source Port", "Destination Port", "Protocol", "Total Fwd Packets", "Total Backward Packets", "Flow Duration"},
+                    severity_cols=("rule_alert", "ml_prediction"),
+                    max_rows=100,
+                )
+                _csv_bytes = _flow_df.to_csv(index=False).encode()
                 st.download_button(
                     "\U0001f4e5 Download Flow Results (.csv)",
                     data=_csv_bytes,

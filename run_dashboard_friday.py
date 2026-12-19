@@ -27,5 +27,7 @@ app_path = os.path.join(_base, 'src', 'dashboard', 'app.py')
 extra_args = list(sys.argv[1:])
 if "--server.address" not in extra_args:
     extra_args = ["--server.address", "127.0.0.1"] + extra_args
+if "--server.fileWatcherType" not in extra_args:
+    extra_args = ["--server.fileWatcherType", "none"] + extra_args
 sys.argv = ['streamlit', 'run', app_path, '--server.headless', 'true'] + extra_args
 st_cli.main()

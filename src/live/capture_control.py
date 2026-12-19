@@ -39,6 +39,24 @@ def is_admin() -> bool:
         return False
 
 
+def _format_iface_label(iface: dict) -> str:
+    base = iface.get("name", iface.get("sniff_id", ""))
+    if "_ips" not in iface:
+        return base
+    win_name = iface.get("_win_name", "")
+    ips = [ip for ip in (iface.get("_ips") or []) if ip]
+    routable = [ip for ip in ips if not ip.startswith("169.254.") and not ip.lower().startswith("fe80:") and ip not in ("127.0.0.1", "::1")]
+    if routable:
+        ipv4 = [ip for ip in routable if ":" not in ip]
+        primary_ip = ipv4[0] if ipv4 else routable[0]
+        tag = f"{win_name} • {primary_ip}" if win_name else primary_ip
+        return f"{base} [{tag}]"
+    if iface.get("_is_up") is False:
+        tag = f"{win_name} • Disconnected" if win_name else "Disconnected"
+        return f"{base} [{tag}]"
+    return f"{base} [{win_name}]" if win_name else base
+
+
 def build_interface_options() -> Tuple[List[str], List[Optional[str]]]:
     """Return (display_names, sniff_ids) with 'Auto-detect' at index 0."""
     display_names = ["Auto-detect"]
@@ -51,7 +69,7 @@ def build_interface_options() -> Tuple[List[str], List[Optional[str]]]:
             sid = iface.get("sniff_id", "")
             if sid and sid not in seen_sniff:
                 seen_sniff.add(sid)
-                display_names.append(iface.get("name", sid))
+                display_names.append(_format_iface_label(iface))
                 sniff_ids.append(sid)
     except Exception:
         pass
@@ -59,9 +77,9 @@ def build_interface_options() -> Tuple[List[str], List[Optional[str]]]:
 
 
 def wifi_default_index(display_names: List[str]) -> int:
-    """Return index of physical Wi-Fi adapter (skipping virtual adapters), or 0."""
+    """Return index of active physical Wi-Fi adapter (skipping virtual/disconnected), or 0."""
     wifi_kw = ("wi-fi", "wifi", "wireless")
-    virt_kw = ("virtual", "direct", "loopback", "pseudo", "debug", "tap", "tun", "vpn")
+    virt_kw = ("virtual", "direct", "loopback", "pseudo", "debug", "tap", "tun", "vpn", "disconnected")
     for i, name in enumerate(display_names[1:], start=1):
         lower = name.lower()
         if any(k in lower for k in wifi_kw) and not any(v in lower for v in virt_kw):

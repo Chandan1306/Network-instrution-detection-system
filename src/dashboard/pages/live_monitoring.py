@@ -53,7 +53,7 @@ def _mark_stopped_in_db():
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from src.dashboard.theme import inject_soc_css, style_plotly_fig, compute_threat_score, build_threat_gauge, generate_soc_report_html, render_soc_banner
+from src.dashboard.theme import inject_soc_css, style_plotly_fig, compute_threat_score, build_threat_gauge, generate_soc_report_html, render_soc_banner, render_animated_table
 
 
 # ---------------------------------------------------------------------------
@@ -172,6 +172,19 @@ def _stop_capture() -> None:
     _stop_capture_impl(pid_file=_PID_FILE, mark_stopped_fn=_mark_stopped_in_db)
 
 
+_REAL_STREAMLIT = isinstance(getattr(st, "__version__", None), str)
+
+
+def _cached_interface_options(_fn_id: int):
+    return _build_interface_options()
+
+
+if _REAL_STREAMLIT and hasattr(st, "cache_data"):
+    _cached_interface_options = st.cache_data(ttl=30, show_spinner=False)(
+        _cached_interface_options
+    )
+
+
 def _render_control_bar() -> None:
     """
     Render the in-app live capture control bar at the top of the page.
@@ -194,7 +207,7 @@ def _render_control_bar() -> None:
             )
 
         # Interface selector
-        display_names, sniff_ids = _build_interface_options()
+        display_names, sniff_ids = _cached_interface_options(id(_build_interface_options))
         default_idx = _wifi_default_index(display_names)
         selected_name = st.selectbox(
             "Network interface",
@@ -299,261 +312,283 @@ if not _reader.db_exists():
     )
     st.stop()
 
-# ---------------------------------------------------------------------------
-# Capture status
-# ---------------------------------------------------------------------------
-status = _reader.get_capture_status()
+def _render_live_telemetry(_auto_poll: bool = False) -> None:
+    # ---------------------------------------------------------------------------
+    # Capture status
+    # ---------------------------------------------------------------------------
+    status = _reader.get_capture_status()
 
-if status is None:
-    st.warning("Database exists but capture status is not yet written.")
-    st.stop()
+    if status is None:
+        st.warning("Database exists but capture status is not yet written.")
+        return
 
-running = bool(status.get("is_running")) and not status.get("is_stale", False)
-stale   = status.get("is_stale", False)
+    running = bool(status.get("is_running")) and not status.get("is_stale", False)
+    stale   = status.get("is_stale", False)
 
-render_soc_banner(engine_active=running or _capture_is_running())
+    if _auto_poll and not (running or _capture_is_running()):
+        try:
+            st.rerun(scope="app")
+        except TypeError:
+            st.rerun()
 
-col_banner, col_btn = st.columns([4, 1])
-with col_banner:
-    if running:
-        st.success("Monitor: **RUNNING**")
-    elif _capture_is_running() and not running:
-        # PID file exists (process launched) but SQLite not yet updated ?
-        # the child is still importing scikit-learn / loading .joblib models.
-        st.info(
-            "⏳ Monitor: **STARTING** — loading ML models & initialising Npcap capture..."
-        )
-    elif stale:
-        st.warning(
-            f"Monitor: **STALE** — last update: {_format_ist(status.get('last_updated', '?'))}.  "
-            "The monitor may have crashed."
-        )
-    else:
-        st.info(f"Monitor: **STOPPED** — {_format_ist(status.get('last_updated', '?'))}")
-with col_btn:
-    st.write("")   # spacer so button aligns vertically
-    if st.button("⟳ Refresh"):
-        st.rerun()
+    render_soc_banner(engine_active=running or _capture_is_running())
 
-st.divider()
-
-# ---------------------------------------------------------------------------
-# Capture metrics — 5 columns with explicit, non-clipping labels
-# ---------------------------------------------------------------------------
-m1, m2, m3, m4, m5 = st.columns(5)
-
-# Resolve raw NPF path to a human-readable adapter name
-_raw_iface = status.get("interface") or ""
-_friendly_iface = _raw_iface
-if _raw_iface.startswith(r"\Device\NPF_"):
-    try:
-        from src.live.capturer import list_interfaces as _li
-        for _if in _li():
-            if _if.get("sniff_id", "") == _raw_iface:
-                _friendly_iface = _if.get("name", _raw_iface)
-                break
-    except Exception:
-        pass
-elif _raw_iface.startswith("\\Device\\NPF_"):
-    # already-escaped form
-    _friendly_iface = _raw_iface.split("{")[1].rstrip("}") if "{" in _raw_iface else _raw_iface
-_friendly_iface = _friendly_iface or "—"
-
-m1.metric("Interface", _friendly_iface)
-m2.metric("Packets",      f"{status.get('total_packets', 0):,}")
-m3.metric("Bytes",        f"{status.get('total_bytes', 0):,}")
-m4.metric("Active flows", f"{status.get('active_flows', 0):,}")
-
-started = status.get("started_at", "")
-elapsed_str = "—"
-if started:
-    try:
-        start_dt = datetime.fromisoformat(started)
+    col_banner, col_btn = st.columns([4, 1])
+    with col_banner:
         if running:
-            # Monitor is live: show time since session start (increases each refresh)
-            ref_dt = datetime.now(timezone.utc)
+            st.success("Monitor: **RUNNING**")
+        elif _capture_is_running() and not running:
+            # PID file exists (process launched) but SQLite not yet updated ?
+            # the child is still importing scikit-learn / loading .joblib models.
+            st.info(
+                "⏳ Monitor: **STARTING** — loading ML models & initialising Npcap capture..."
+            )
+        elif stale:
+            st.warning(
+                f"Monitor: **STALE** — last update: {_format_ist(status.get('last_updated', '?'))}.  "
+                "The monitor may have crashed."
+            )
         else:
-            # Monitor is stopped: show the frozen duration of the completed session
-            last_upd = status.get("last_updated", "")
-            ref_dt = datetime.fromisoformat(last_upd) if last_upd else datetime.now(timezone.utc)
-        elapsed_s = int((ref_dt - start_dt).total_seconds())
-        h, rem = divmod(elapsed_s, 3600)
-        mi, s = divmod(rem, 60)
-        elapsed_str = f"{h:02d}:{mi:02d}:{s:02d}"
-    except Exception:
-        pass
-m5.metric("Elapsed", elapsed_str)
+            st.info(f"Monitor: **STOPPED** — {_format_ist(status.get('last_updated', '?'))}")
+    with col_btn:
+        st.write("")   # spacer so button aligns vertically
+        if st.button("⟳ Refresh"):
+            st.rerun()
 
-st.divider()
+    st.divider()
 
-# ---------------------------------------------------------------------------
-# Severity distribution
-# ---------------------------------------------------------------------------
-severity_counts = _reader.get_severity_counts()
-total_detections = _reader.get_total_detection_count()
+    # ---------------------------------------------------------------------------
+    # Capture metrics — 5 columns with explicit, non-clipping labels
+    # ---------------------------------------------------------------------------
+    m1, m2, m3, m4, m5 = st.columns(5)
 
-st.subheader("Detection summary")
+    # Resolve raw NPF path to a human-readable adapter name (via cached list)
+    _raw_iface = status.get("interface") or ""
+    _friendly_iface = _raw_iface
+    if _raw_iface.startswith(r"\Device\NPF_"):
+        try:
+            _disp_names, _sniff_ids = _cached_interface_options(id(_build_interface_options))
+            for _dn, _sid in zip(_disp_names, _sniff_ids):
+                if _sid == _raw_iface:
+                    _friendly_iface = _dn.split("[", 1)[1].rstrip("]") if "[" in _dn else _dn
+                    break
+        except Exception:
+            pass
+    elif _raw_iface.startswith("\\Device\\NPF_"):
+        # already-escaped form
+        _friendly_iface = _raw_iface.split("{")[1].rstrip("}") if "{" in _raw_iface else _raw_iface
+    _friendly_iface = _friendly_iface or "—"
 
-# ?? Threat Posture Gauge + KPI row ??????????????????????????????????????????
-# Gauge uses recent window (last 100 events) for session-aware posture
-_recent_sev = _reader.get_recent_severity_counts(limit=HISTORY_LIMIT)
-_score, _level = compute_threat_score(_recent_sev, total_detections)
-_gauge_col, _kpi_col = st.columns([1, 2])
-with _gauge_col:
-    _gauge_fig = build_threat_gauge(_score, _level)
-    if _gauge_fig is not None:
-        st.plotly_chart(_gauge_fig, use_container_width=True, config={"displayModeBar": False})
+    m1.metric("Interface", _friendly_iface)
+    m2.metric("Packets",      f"{status.get('total_packets', 0):,}")
+    m3.metric("Bytes",        f"{status.get('total_bytes', 0):,}")
+    m4.metric("Active flows", f"{status.get('active_flows', 0):,}")
 
-with _kpi_col:
-    sm1, sm2, sm3, sm4 = st.columns(4)
-    sm1.metric("🔴 High",   severity_counts.get("high",   0))
-    sm2.metric("🟠 Medium", severity_counts.get("medium", 0))
-    sm3.metric("🟡 Low",    severity_counts.get("low",    0))
-    sm4.metric("Total",     total_detections)
+    started = status.get("started_at", "")
+    elapsed_str = "—"
+    if started:
+        try:
+            start_dt = datetime.fromisoformat(started)
+            if running:
+                # Monitor is live: show time since session start (increases each refresh)
+                ref_dt = datetime.now(timezone.utc)
+            else:
+                # Monitor is stopped: show the frozen duration of the completed session
+                last_upd = status.get("last_updated", "")
+                ref_dt = datetime.fromisoformat(last_upd) if last_upd else datetime.now(timezone.utc)
+            elapsed_s = int((ref_dt - start_dt).total_seconds())
+            h, rem = divmod(elapsed_s, 3600)
+            mi, s = divmod(rem, 60)
+            elapsed_str = f"{h:02d}:{mi:02d}:{s:02d}"
+        except Exception:
+            pass
+    m5.metric("Elapsed", elapsed_str)
 
-    # Engine split KPIs ? full-DB counts so they match the Total number
-    _src_counts = _reader.get_source_counts()
-    _rule_count = _src_counts.get("rule", 0)
-    _ml_count   = sum(v for k, v in _src_counts.items() if k not in ("rule", "ml_sim"))
-    _sim_count  = _src_counts.get("ml_sim", 0)
-    ec1, ec2, ec3 = st.columns(3)
-    ec1.metric("Rule Engine",     _rule_count)
-    ec2.metric("ML Engine",       _ml_count)
-    ec3.metric("Simulated",       _sim_count)
+    st.divider()
 
-# ?? Plotly severity breakdown chart ?????????????????????????????????????????
-if severity_counts:
-    _sev_fig_rows = []
-    for _lbl in _SEV_ORDER:
-        _k = _lbl.lower()
-        if _k in severity_counts:
-            _sev_fig_rows.append({"Severity": _lbl, "Detections": severity_counts[_k]})
-    if _sev_fig_rows:
-        _sev_colors = {"High": "#FF4D6D", "Medium": "#FFB703", "Low": "#00F5D4"}
-        _sev_fig = go.Figure(go.Bar(
-            y=[r["Severity"]  for r in _sev_fig_rows],
-            x=[r["Detections"] for r in _sev_fig_rows],
+    # ---------------------------------------------------------------------------
+    # Severity distribution
+    # ---------------------------------------------------------------------------
+    severity_counts = _reader.get_severity_counts()
+    total_detections = _reader.get_total_detection_count()
+
+    st.subheader("Detection summary")
+
+    # ?? Threat Posture Gauge + KPI row ??????????????????????????????????????????
+    # Gauge uses recent window (last 100 events) for session-aware posture
+    _recent_sev = _reader.get_recent_severity_counts(limit=HISTORY_LIMIT)
+    _score, _level = compute_threat_score(_recent_sev, total_detections)
+    _gauge_col, _kpi_col = st.columns([1, 2])
+    with _gauge_col:
+        _gauge_fig = build_threat_gauge(_score, _level)
+        if _gauge_fig is not None:
+            st.plotly_chart(_gauge_fig, use_container_width=True, config={"displayModeBar": False})
+
+    with _kpi_col:
+        sm1, sm2, sm3, sm4 = st.columns(4)
+        sm1.metric("🔴 High",   severity_counts.get("high",   0))
+        sm2.metric("🟠 Medium", severity_counts.get("medium", 0))
+        sm3.metric("🟡 Low",    severity_counts.get("low",    0))
+        sm4.metric("Total",     total_detections)
+
+        # Engine split KPIs ? full-DB counts so they match the Total number
+        _src_counts = _reader.get_source_counts()
+        _rule_count = _src_counts.get("rule", 0)
+        _ml_count   = sum(v for k, v in _src_counts.items() if k not in ("rule", "ml_sim"))
+        _sim_count  = _src_counts.get("ml_sim", 0)
+        ec1, ec2, ec3 = st.columns(3)
+        ec1.metric("Rule Engine",     _rule_count)
+        ec2.metric("ML Engine",       _ml_count)
+        ec3.metric("Simulated",       _sim_count)
+
+    # ?? Plotly severity breakdown chart ?????????????????????????????????????????
+    if severity_counts:
+        _sev_fig_rows = []
+        for _lbl in _SEV_ORDER:
+            _k = _lbl.lower()
+            if _k in severity_counts:
+                _sev_fig_rows.append({"Severity": _lbl, "Detections": severity_counts[_k]})
+        if _sev_fig_rows:
+            _sev_colors = {"High": "#FF4D6D", "Medium": "#FFB703", "Low": "#00F5D4"}
+            _sev_fig = go.Figure(go.Bar(
+                y=[r["Severity"]  for r in _sev_fig_rows],
+                x=[r["Detections"] for r in _sev_fig_rows],
+                orientation="h",
+                marker_color=[_sev_colors.get(r["Severity"], "#00F5D4") for r in _sev_fig_rows],
+                hovertemplate="%{y}: %{x}<extra></extra>",
+            ))
+            _sev_fig.update_layout(title_text="Severity Distribution", height=160)
+            style_plotly_fig(_sev_fig)
+            st.plotly_chart(_sev_fig, use_container_width=True, config={"displayModeBar": False})
+    else:
+        st.info("No detections yet. Start live capture or run Attack Simulation.")
+
+    # ?? Top Attack Labels breakdown + shared recent query (single SQLite roundtrip)
+    _det_rows = _reader.get_recent_detections(limit=HISTORY_LIMIT)
+    if _det_rows:
+        import collections as _coll
+        _label_counts = _coll.Counter(r.get("label", "unknown") for r in _det_rows)
+        _top_labels   = _label_counts.most_common(10)
+        _lbl_fig = go.Figure(go.Bar(
+            y=[l for l, _ in _top_labels],
+            x=[c for _, c in _top_labels],
             orientation="h",
-            marker_color=[_sev_colors.get(r["Severity"], "#00F5D4") for r in _sev_fig_rows],
+            marker_color="#00F5D4",
             hovertemplate="%{y}: %{x}<extra></extra>",
         ))
-        _sev_fig.update_layout(title_text="Severity Distribution", height=160)
-        style_plotly_fig(_sev_fig)
-        st.plotly_chart(_sev_fig, use_container_width=True, config={"displayModeBar": False})
-else:
-    st.info("No detections yet. Start live capture or run Attack Simulation.")
+        _lbl_fig.update_layout(title_text=f"Top Attack Labels (last {HISTORY_LIMIT} events)", height=max(160, len(_top_labels)*32))
+        style_plotly_fig(_lbl_fig)
+        st.plotly_chart(_lbl_fig, use_container_width=True, config={"displayModeBar": False})
 
-# ?? Top Attack Labels breakdown ??????????????????????????????????????????????
-_all_rows = _reader.get_recent_detections(limit=HISTORY_LIMIT)
-if _all_rows:
-    import collections as _coll
-    _label_counts = _coll.Counter(r.get("label", "unknown") for r in _all_rows)
-    _top_labels   = _label_counts.most_common(10)
-    _lbl_fig = go.Figure(go.Bar(
-        y=[l for l, _ in _top_labels],
-        x=[c for _, c in _top_labels],
-        orientation="h",
-        marker_color="#00F5D4",
-        hovertemplate="%{y}: %{x}<extra></extra>",
-    ))
-    _lbl_fig.update_layout(title_text=f"Top Attack Labels (last {HISTORY_LIMIT} events)", height=max(160, len(_top_labels)*32))
-    style_plotly_fig(_lbl_fig)
-    st.plotly_chart(_lbl_fig, use_container_width=True, config={"displayModeBar": False})
+    st.divider()
 
-st.divider()
+    # ---------------------------------------------------------------------------
+    # Recent detections table
+    # ---------------------------------------------------------------------------
+    st.subheader(f"Recent detections (last {HISTORY_LIMIT})")
 
-# ---------------------------------------------------------------------------
-# Recent detections table
-# ---------------------------------------------------------------------------
-st.subheader(f"Recent detections (last {HISTORY_LIMIT})")
+    rows = _det_rows
 
-rows = _reader.get_recent_detections(limit=HISTORY_LIMIT)
-
-if not rows:
-    st.info("No detections recorded yet.")
-else:
-    _col_map = {
-        "detected_at":  "Detected at",
-        "source":       "Source",
-        "model_name":   "Model",
-        "label":        "Label",
-        "severity":     "Severity",
-        "confidence":   "Conf",
-        "hit_count":    "Hits",
-        "process_name": "App",
-        "remote_host":  "Remote Host",
-        "source_ip":    "Src IP",
-        "dest_ip":      "Dst IP",
-        "dest_port":    "Dst Port",
-        "total_pkts":   "Packets",
-    }
-    df = pd.DataFrame(rows)
-    # Convert UTC detected_at timestamps to IST for display
-    if "detected_at" in df.columns:
-        df["detected_at"] = df["detected_at"].apply(_format_ist)
-    if "confidence" in df.columns:
-        df["confidence"] = df["confidence"].apply(
-            lambda v: f"{float(v)*100:.0f}%" if pd.notna(v) else "—"
-        )
-    # Keep only columns that exist in the data, in display order
-    keep = [c for c in _col_map if c in df.columns]
-    df = df[keep].rename(columns=_col_map)
-
-    if not df.empty:
-        st.dataframe(
-            _apply_severity_style(df),
-            use_container_width=True,
-            hide_index=True,
-        )
-    else:
+    if not rows:
         st.info("No detections recorded yet.")
+    else:
+        _col_map = {
+            "detected_at":  "Detected at",
+            "source":       "Source",
+            "model_name":   "Model",
+            "label":        "Label",
+            "severity":     "Severity",
+            "confidence":   "Conf",
+            "hit_count":    "Hits",
+            "process_name": "App",
+            "remote_host":  "Remote Host",
+            "source_ip":    "Src IP",
+            "dest_ip":      "Dst IP",
+            "dest_port":    "Dst Port",
+            "total_pkts":   "Packets",
+        }
+        df = pd.DataFrame(rows)
+        # Convert UTC detected_at timestamps to IST for display
+        if "detected_at" in df.columns:
+            df["detected_at"] = df["detected_at"].apply(_format_ist)
+        if "confidence" in df.columns:
+            df["confidence"] = df["confidence"].apply(
+                lambda v: f"{float(v)*100:.0f}%" if pd.notna(v) else "—"
+            )
+        # Keep only columns that exist in the data, in display order
+        keep = [c for c in _col_map if c in df.columns]
+        df = df[keep].rename(columns=_col_map)
 
-# ---------------------------------------------------------------------------
-# SOC Incident Report download
-# ---------------------------------------------------------------------------
-_gen_ts = datetime.now(_IST).strftime("%Y-%m-%d %H:%M:%S IST (UTC+05:30)")
-_report_html = generate_soc_report_html(
-    status=status,
-    severity_counts=severity_counts,
-    rows=[{k: (str(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in _reader.get_recent_detections(limit=100)],
-    generated_at_ist=_gen_ts,
-)
-_report_save_path = os.path.join(_PROJECT_ROOT, "reports_friday", "soc_incident_report.html")
-_report_saved_ok = os.path.exists(_report_save_path)
-if st.session_state.get("_last_report_det_count") != total_detections:
-    try:
-        os.makedirs(os.path.dirname(_report_save_path), exist_ok=True)
-        with open(_report_save_path, "w", encoding="utf-8") as _rpf:
-            _rpf.write(_report_html)
-        st.session_state["_last_report_det_count"] = total_detections
-        _report_saved_ok = True
-    except Exception:
-        _report_saved_ok = False
+        if not df.empty:
+            _total_pkts = int(pd.to_numeric(df["Packets"], errors="coerce").fillna(0).sum()) if "Packets" in df.columns else 0
+            _ncols = len(df.columns)
+            if _ncols >= 2 and "Packets" in df.columns:
+                _footer = [(f"Total ({len(df)} shown)", _ncols - 1), (f"{_total_pkts:,}", 1, True)]
+            else:
+                _footer = [(f"Showing {len(df)} recent detection(s)", _ncols)]
+            render_animated_table(
+                df,
+                caption=f"Recent detections captured on monitor (up to {HISTORY_LIMIT}).",
+                footer_cells=_footer,
+                right_align_cols={"Conf", "Hits", "Dst Port", "Packets"},
+                max_rows=HISTORY_LIMIT,
+            )
+        else:
+            st.info("No detections recorded yet.")
 
-_dl_col, _info_col = st.columns([3, 7])
-with _dl_col:
-    st.download_button(
-        label="🔥 Download SOC Incident Report (.html)",
-        data=_report_html,
-        file_name=f"NIDS_SOC_Report_{datetime.now(_IST).strftime('%Y%m%d_%H%M%S')}.html",
-        mime="text/html",
-        help="Self-contained dark HTML report with IST timestamps, capture stats, and recent detections.",
+    # ---------------------------------------------------------------------------
+    # SOC Incident Report download
+    # ---------------------------------------------------------------------------
+    _gen_ts = datetime.now(_IST).strftime("%Y-%m-%d %H:%M:%S IST (UTC+05:30)")
+    _report_html = generate_soc_report_html(
+        status=status,
+        severity_counts=severity_counts,
+        rows=[{k: (str(v) if not isinstance(v, str) else v) for k, v in r.items()} for r in _det_rows[:100]],
+        generated_at_ist=_gen_ts,
     )
-with _info_col:
-    if _report_saved_ok:
-        st.caption(f"💾 Also saved to: `{_report_save_path}`")
+    _report_save_path = os.path.join(_PROJECT_ROOT, "reports_friday", "soc_incident_report.html")
+    _report_saved_ok = os.path.exists(_report_save_path)
+    if st.session_state.get("_last_report_det_count") != total_detections:
+        try:
+            os.makedirs(os.path.dirname(_report_save_path), exist_ok=True)
+            with open(_report_save_path, "w", encoding="utf-8") as _rpf:
+                _rpf.write(_report_html)
+            st.session_state["_last_report_det_count"] = total_detections
+            _report_saved_ok = True
+        except Exception:
+            _report_saved_ok = False
+
+    _dl_col, _info_col = st.columns([3, 7])
+    with _dl_col:
+        st.download_button(
+            label="🔥 Download SOC Incident Report (.html)",
+            data=_report_html,
+            file_name=f"NIDS_SOC_Report_{datetime.now(_IST).strftime('%Y%m%d_%H%M%S')}.html",
+            mime="text/html",
+            help="Self-contained dark HTML report with IST timestamps, capture stats, and recent detections.",
+        )
+    with _info_col:
+        if _report_saved_ok:
+            st.caption(f"💾 Also saved to: `{_report_save_path}`")
+
 
 # ---------------------------------------------------------------------------
-# Auto-refresh while monitor is running or starting up.
-#
-# Two conditions that both need periodic polling:
-#   - _capture_is_running(): PID file exists (process alive) ? covers the
-#     3-5 s startup window before SQLite capture_status.is_running flips to 1.
-#   - running: SQLite says the monitor is live (normal running state).
-#
-# Stop is clean because _stop_capture() deletes the PID file AND sets
-# is_running=0 in SQLite, so both conditions become False immediately.
+# Non-blocking telemetry fragment (auto-polls in-place every REFRESH_INTERVAL_S
+# only while live capture is starting or running — no time.sleep / full rerun).
 # ---------------------------------------------------------------------------
-if running or _capture_is_running():
-    time.sleep(REFRESH_INTERVAL_S)
-    st.rerun()
+_live_active = _capture_is_running()
+if not _live_active:
+    try:
+        _st0 = _reader.get_capture_status()
+        _live_active = bool(_st0 and _st0.get("is_running") and not _st0.get("is_stale", False))
+    except Exception:
+        _live_active = False
+
+if _REAL_STREAMLIT and hasattr(st, "fragment") and _live_active:
+    @st.fragment(run_every=REFRESH_INTERVAL_S)
+    def _live_telemetry_fragment() -> None:
+        _render_live_telemetry(_auto_poll=True)
+
+    _live_telemetry_fragment()
+else:
+    _render_live_telemetry(_auto_poll=False)

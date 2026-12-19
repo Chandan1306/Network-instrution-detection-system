@@ -22,6 +22,7 @@
 # "name" and "sniff_id" (case-insensitive) and returns the sniff_id.
 
 import logging
+import socket
 import sys
 import threading
 from typing import Callable, List, Optional
@@ -84,6 +85,35 @@ def _normalise_guid(guid: str) -> str:
     return g.strip("{}")
 
 
+def _default_outbound_ip() -> Optional[str]:
+    """Return the local IP used for default outbound traffic, or None."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            return s.getsockname()[0]
+    except Exception:
+        return None
+
+
+def _is_routable_ip(ip_str: str) -> bool:
+    """Return True if *ip_str* is an active non-APIPA, non-link-local, non-loopback IP."""
+    s = str(ip_str or "").strip()
+    if not s or s.startswith("169.254.") or s.startswith("127.") or s == "0.0.0.0":
+        return False
+    low = s.lower()
+    if low == "::1" or low.startswith("fe80:"):
+        return False
+    return True
+
+
+def _is_virtual_adapter(name: str, desc: str) -> bool:
+    text = f"{name} {desc}".lower()
+    return any(
+        kw in text
+        for kw in ("virtual", "virtualbox", "vmware", "hyper-v", "vpn", "wan miniport", "pseudo", "loopback", "tap", "tun", "direct", "kernel debug")
+    )
+
+
 # ---------------------------------------------------------------------------
 # Public helper: enumerate interfaces
 # ---------------------------------------------------------------------------
@@ -94,10 +124,9 @@ def list_interfaces() -> List[dict]:
         "name"      -- human-readable label (description or connection name)
         "sniff_id"  -- string to pass to scapy sniff(iface=...)
 
-    On Windows the sniff_id is the NPF device path.
-    On POSIX the sniff_id is the interface name (e.g. "eth0").
-
-    Returns [] if Scapy is not installed or no interfaces are found.
+    On Windows, interfaces are sorted so active, connected physical adapters
+    (especially the adapter carrying the default outbound IP) appear first,
+    preventing disconnected/APIPA clones (169.254.x.x) from being selected.
 
     Raises RuntimeError if Scapy is not installed (via _import_scapy).
     """
@@ -112,37 +141,59 @@ def list_interfaces() -> List[dict]:
         except Exception:
             valid_npf = set()
 
-        result = []
-        for iface in raw:
-            guid = iface.get("guid", "")
-            if not guid:
-                continue
-            npf = _guid_to_npf(guid)
-            # Only include interfaces Scapy can actually open
-            if valid_npf and npf not in valid_npf:
-                continue
-            # Use hardware description as display name when available
-            display = (iface.get("description") or iface.get("name") or guid).strip()
-            result.append({
-                "name":     display,
-                "sniff_id": npf,
-                # Keep raw fields for matching by connection name or guid
-                "_win_name":  iface.get("name", ""),
-                "_win_guid":  guid,
-            })
-        # Fallback: if validation filtered everything, include all
-        if not result:
-            for iface in raw:
+        try:
+            import psutil
+            if_stats = psutil.net_if_stats()
+        except Exception:
+            if_stats = {}
+
+        default_ip = _default_outbound_ip()
+
+        def _build_entries(entries):
+            built = []
+            for iface in entries:
                 guid = iface.get("guid", "")
                 if not guid:
                     continue
-                display = (iface.get("description") or iface.get("name") or guid).strip()
-                result.append({
-                    "name":     display,
-                    "sniff_id": _guid_to_npf(guid),
-                    "_win_name":  iface.get("name", ""),
-                    "_win_guid":  guid,
+                npf = _guid_to_npf(guid)
+                if valid_npf and npf not in valid_npf:
+                    continue
+                win_name = iface.get("name", "")
+                desc = (iface.get("description") or "").strip()
+                display = (desc or win_name or guid).strip()
+                ips = [str(ip) for ip in (iface.get("ips") or []) if ip]
+                stat = if_stats.get(win_name)
+                is_up = bool(stat.isup) if stat is not None else True
+                has_def = bool(default_ip and default_ip in ips)
+                has_routable = any(_is_routable_ip(ip) for ip in ips)
+                is_virt = _is_virtual_adapter(win_name, desc)
+                built.append({
+                    "name": display,
+                    "sniff_id": npf,
+                    "_win_name": win_name,
+                    "_win_guid": guid,
+                    "_ips": ips,
+                    "_is_up": is_up,
+                    "_has_default_ip": has_def,
+                    "_has_routable_ip": has_routable,
+                    "_is_virtual": is_virt,
                 })
+            return built
+
+        result = _build_entries(raw)
+        if not result and valid_npf:
+            # Fallback if NPF filter matched nothing
+            valid_npf = set()
+            result = _build_entries(raw)
+
+        # Stable sort: active default-route adapter first, disconnected/virtual last
+        result.sort(key=lambda e: (
+            not e["_has_default_ip"],
+            not (e["_is_up"] and e["_has_routable_ip"] and not e["_is_virtual"]),
+            not (e["_is_up"] and e["_has_routable_ip"]),
+            not e["_has_routable_ip"],
+            e["_is_virtual"],
+        ))
         return result
 
     else:
@@ -199,23 +250,14 @@ class Packet_Capturer:
         """
         logger.info("Packet_Capturer: starting on %s", self._interface)
         try:
-            # First sniff call; stop_filter exits when stop_event is set
-            self._sa.sniff(
-                iface=self._interface,
-                prn=self._handle_packet,
-                store=False,
-                stop_filter=lambda _p: self._stop_event.is_set(),
-                timeout=1,
-                count=0,
-            )
-            # Loop so stop_event is checked reliably between timeouts
+            # Loop with 3s slice so stop_event is respected without reopening Npcap every 1s
             while not self._stop_event.is_set():
                 self._sa.sniff(
                     iface=self._interface,
                     prn=self._handle_packet,
                     store=False,
                     stop_filter=lambda _p: self._stop_event.is_set(),
-                    timeout=1,
+                    timeout=3,
                     count=0,
                 )
         except PermissionError as exc:

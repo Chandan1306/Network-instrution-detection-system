@@ -450,14 +450,9 @@ def main(argv=None) -> None:
     args = _parse_args(argv)
     _validate_args(args, None)
 
-    # Resolve interface
-    interface: str
-    if args.interface:
-        # Validate via capturer; raises ValueError for unknown interface
-        from src.live.capturer import Packet_Capturer
-        interface = args.interface
-    else:
-        interface = _prompt_interface()
+    # Resolve interface (actual NPF path so DB & logs show real adapter)
+    from src.live.capturer import Packet_Capturer
+    interface: str = args.interface if args.interface else _prompt_interface()
 
     # Print startup banner
     import scapy
@@ -585,6 +580,17 @@ def main(argv=None) -> None:
 
     thread = threading.Thread(target=_capture_thread, daemon=True, name="capture")
     thread.start()
+    if event_store is not None:
+        try:
+            event_store.update_status(
+                interface=capturer.interface,
+                total_packets=0,
+                total_bytes=0,
+                active_flows=0,
+                is_running=True,
+            )
+        except Exception:
+            pass
 
     last_active_ml = 0.0
     last_prune = time.monotonic()
@@ -735,7 +741,7 @@ def main(argv=None) -> None:
             if event_store is not None:
                 try:
                     event_store.update_status(
-                        interface=interface,
+                        interface=capturer.interface,
                         total_packets=tracker.total_packets,
                         total_bytes=tracker.total_bytes,
                         active_flows=tracker.active_flow_count(),

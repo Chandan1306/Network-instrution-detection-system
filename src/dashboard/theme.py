@@ -64,23 +64,45 @@ _CIRCLES_SVG = (
 
 _GRAIN_SVG = (
     "data:image/svg+xml,"
-    "%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E"
-    "%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E"
-    "%3Crect width='180' height='180' filter='url(%23n)' opacity='0.055'/%3E"
+    "%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E"
+    "%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E"
+    "%3Crect width='256' height='256' filter='url(%23n)' opacity='0.045'/%3E"
     "%3C/svg%3E"
 )
 
 _SOC_CSS = f"""
 <style>
-/* -- Hide Streamlit chrome ----------------------------------------- */
-#MainMenu, .stDeployButton, footer,
-[data-testid="stToolbar"], [data-testid="stDecoration"] {{
+/* -- Hide Streamlit chrome (keep stToolbar & stExpandSidebarButton!) -- */
+#MainMenu, .stDeployButton, [data-testid="stAppDeployButton"],
+[data-testid="stToolbarActions"], [data-testid="stMainMenu"],
+footer, [data-testid="stDecoration"] {{
     display: none !important;
     visibility: hidden !important;
 }}
+[data-testid="stHeader"] {{
+    background: transparent !important;
+    pointer-events: none !important;
+}}
+[data-testid="stToolbar"] {{
+    background: transparent !important;
+    display: flex !important;
+    visibility: visible !important;
+    pointer-events: none !important;
+}}
+[data-testid="stExpandSidebarButton"],
 [data-testid="stSidebarCollapsedControl"] {{
     display: flex !important;
     visibility: visible !important;
+    pointer-events: auto !important;
+    background: rgba(11, 17, 32, 0.94) !important;
+    border: 1px solid rgba(6, 182, 212, 0.45) !important;
+    border-radius: 8px !important;
+    color: #06B6D4 !important;
+}}
+[data-testid="stExpandSidebarButton"]:hover,
+[data-testid="stSidebarCollapsedControl"]:hover {{
+    background: rgba(6, 182, 212, 0.20) !important;
+    border-color: #06B6D4 !important;
 }}
 /* -- Meridian Mist animated mesh + drafting overlay + grain -------- */
 @keyframes meridianMistDrift {{
@@ -112,7 +134,7 @@ _SOC_CSS = f"""
         radial-gradient(56% 44% at 4% 96%, rgba(20, 48, 107, 0.48) 0%, rgba(13, 28, 60, 0.35) 55%, transparent 100%),
         radial-gradient(70% 50% at 96% 4%, rgba(143, 161, 186, 0.10) 0%, transparent 100%),
         #090D16;
-    animation: meridianMistDrift 26s ease-in-out infinite alternate;
+    animation: meridianMistDrift 1.2s ease-out 1 both;
 }}
 [data-testid="stAppViewContainer"]::after {{
     content: "";
@@ -125,7 +147,7 @@ _SOC_CSS = f"""
         url("{_CIRCLES_SVG}"),
         url("{_DRAFTING_SVG}");
     background-repeat: repeat, no-repeat, no-repeat;
-    background-size: 180px 180px, cover, 100% 100%;
+    background-size: 256px 256px, cover, 100% 100%;
     background-position: 0 0, center center, 0 0;
 }}
 @media (prefers-reduced-motion: reduce) {{
@@ -134,17 +156,14 @@ _SOC_CSS = f"""
     }}
 }}
 [data-testid="stAppViewContainer"] > .main,
-[data-testid="stMain"],
-[data-testid="stHeader"] {{
+[data-testid="stMain"] {{
     background: transparent !important;
     position: relative;
     z-index: 1;
 }}
 /* -- Sidebar -------------------------------------------------------- */
 [data-testid="stSidebar"] {{
-    background: rgba(11, 17, 32, 0.84) !important;
-    backdrop-filter: blur(14px) !important;
-    -webkit-backdrop-filter: blur(14px) !important;
+    background: rgba(11, 17, 32, 0.94) !important;
     border-right: 1px solid rgba(220, 230, 245, 0.14) !important;
 }}
 /* -- Block container padding --------------------------------------- */
@@ -156,9 +175,7 @@ _SOC_CSS = f"""
 /* -- Glassmorphism metric cards & alert containers ----------------- */
 [data-testid="stMetric"],
 [data-testid="stVerticalBlockBorderWrapper"] {{
-    background: rgba(11, 17, 32, 0.78) !important;
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
+    background: rgba(11, 17, 32, 0.88) !important;
     border: 1px solid rgba(220, 230, 245, 0.14) !important;
     border-radius: 10px !important;
 }}
@@ -202,8 +219,8 @@ _SOC_CSS = f"""
                border-radius: 12px; font-size: 0.75rem; font-weight: 600; }}
 /* -- SOC command banner -------------------------------------------- */
 .soc-banner {{
-    background: rgba(11, 17, 32, 0.84);
-    backdrop-filter: blur(12px);
+    background: rgba(11, 17, 32, 0.88);
+    backdrop-filter: blur(8px);
     border: 1px solid rgba(220, 230, 245, 0.14);
     border-radius: 8px;
     padding: 0.45rem 1rem;
@@ -220,8 +237,7 @@ _SOC_CSS = f"""
 .soc-banner .pipeline-label {{ color: #E2E8F0; font-weight: 600; }}
 /* -- Expander ------------------------------------------------------- */
 [data-testid="stExpander"] {{
-    background: rgba(11, 17, 32, 0.76) !important;
-    backdrop-filter: blur(10px) !important;
+    background: rgba(11, 17, 32, 0.88) !important;
     border: 1px solid rgba(220, 230, 245, 0.14) !important;
     border-radius: 8px !important;
 }}
@@ -251,6 +267,92 @@ hr {{ border-color: rgba(220, 230, 245, 0.12) !important; }}
 /* -- Sidebar status pill -------------------------------------------- */
 .sidebar-status-active  {{ color: #10B981; font-size: 0.78rem; font-weight: 600; }}
 .sidebar-status-standby {{ color: #475569; font-size: 0.78rem; }}
+/* -- Animated Table (shadcn / framer-motion parity) ---------------- */
+@keyframes aegisRowSlideIn {{
+    from {{
+        opacity: 0;
+        transform: translateX(-20px);
+    }}
+    to {{
+        opacity: 1;
+        transform: translateX(0);
+    }}
+}}
+.aegis-table-wrap {{
+    position: relative;
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid rgba(220, 230, 245, 0.14);
+    border-radius: 10px;
+    background: rgba(11, 17, 32, 0.88);
+    margin-bottom: 0.75rem;
+}}
+.aegis-table {{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+    caption-side: bottom;
+}}
+.aegis-table caption {{
+    padding: 0.65rem 1rem;
+    font-size: 0.78rem;
+    color: #94A3B8;
+    text-align: left;
+}}
+.aegis-table thead tr {{
+    border-bottom: 1px solid rgba(220, 230, 245, 0.16);
+}}
+.aegis-table th {{
+    height: 44px;
+    padding: 0 14px;
+    text-align: left;
+    vertical-align: middle;
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #94A3B8;
+    white-space: nowrap;
+}}
+.aegis-table tbody tr {{
+    border-bottom: 1px solid rgba(220, 230, 245, 0.09);
+    transition: background-color 0.18s ease;
+    animation: aegisRowSlideIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}}
+.aegis-table tbody tr:last-child {{
+    border-bottom: 0;
+}}
+.aegis-table tbody tr:hover {{
+    background-color: rgba(6, 182, 212, 0.09);
+}}
+.aegis-table td {{
+    padding: 10px 14px;
+    vertical-align: middle;
+    color: #E2E8F0;
+    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}}
+.aegis-table th.num,
+.aegis-table td.num {{
+    text-align: right;
+}}
+.aegis-table tfoot tr {{
+    border-top: 1px solid rgba(220, 230, 245, 0.16);
+    background: rgba(17, 24, 39, 0.68);
+    font-weight: 600;
+    color: #E2E8F0;
+}}
+.aegis-table tfoot td {{
+    padding: 10px 14px;
+    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
+    font-variant-numeric: tabular-nums;
+}}
+@media (prefers-reduced-motion: reduce) {{
+    .aegis-table tbody tr {{
+        animation: none !important;
+    }}
+}}
 </style>
 """
 
@@ -285,6 +387,137 @@ def render_soc_banner(engine_active: bool = False) -> None:
             f'</div>'
         )
         st.markdown(html, unsafe_allow_html=True)
+    except ImportError:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# Animated Table renderer (shadcn/framer-motion visual parity for Streamlit)
+# ---------------------------------------------------------------------------
+def build_animated_table_html(
+    df,
+    caption: str = "",
+    footer_cells: Optional[list] = None,
+    right_align_cols: Optional[set] = None,
+    severity_cols: tuple = ("Severity", "severity", "Risk"),
+    max_rows: int = 100,
+) -> str:
+    """
+    Build an HTML table with staggered slide-in row animations, hover states,
+    severity pills, optional caption, and optional footer summary cells.
+
+    Each item in *footer_cells* is either (text, colspan) or (text, colspan, is_numeric).
+    """
+    if df is None or len(df) == 0 or len(df.columns) == 0:
+        return ""
+
+    cols = list(df.columns)
+    right_cols = set(right_align_cols or ())
+    for col in cols:
+        dtype_kind = getattr(getattr(df[col], "dtype", None), "kind", "")
+        if dtype_kind in ("i", "u", "f"):
+            right_cols.add(col)
+
+    head_html = "".join(
+        f'<th class="{"num" if c in right_cols else ""}">{_html.escape(str(c), quote=True)}</th>'
+        for c in cols
+    )
+
+    body_rows = []
+    subset = df.head(max_rows)
+    for idx, (_, row) in enumerate(subset.iterrows()):
+        delay = min(idx, 18) * 0.05
+        cells = []
+        for col in cols:
+            val = row[col]
+            is_missing = val is None or (isinstance(val, float) and str(val) == "nan")
+            text_val = "—" if is_missing else str(val)
+            escaped = _html.escape(text_val, quote=True)
+            cls_attr = ' class="num"' if col in right_cols else ""
+
+            if col in severity_cols:
+                low_v = text_val.strip().lower()
+                if (
+                    low_v == "high"
+                    or "threat intel" in low_v
+                    or low_v in ("ddos", "bot", "potential syn scan")
+                    or low_v.startswith("dos ")
+                ):
+                    escaped = f'<span class="sev-high">{escaped}</span>'
+                elif (
+                    low_v == "medium"
+                    or "portscan" in low_v
+                    or "brute force" in low_v
+                    or low_v in (
+                        "high traffic volume",
+                        "high packet rate",
+                        "anomalous duration",
+                        "sensitive external port",
+                    )
+                ):
+                    escaped = f'<span class="sev-medium">{escaped}</span>'
+                elif low_v in ("low", "trusted", "sensitive port access"):
+                    escaped = f'<span class="sev-low">{escaped}</span>'
+
+            cells.append(f"<td{cls_attr}>{escaped}</td>")
+        body_rows.append(
+            f'<tr style="animation-delay:{delay:.2f}s">{"".join(cells)}</tr>'
+        )
+
+    caption_html = (
+        f"<caption>{_html.escape(caption, quote=True)}</caption>"
+        if caption else ""
+    )
+
+    footer_html = ""
+    if footer_cells:
+        f_tds = []
+        for item in footer_cells:
+            if len(item) == 3:
+                txt, span, is_num = item
+            else:
+                txt, span = item
+                is_num = False
+            cls_attr = ' class="num"' if is_num else ""
+            span_attr = f' colspan="{int(span)}"' if int(span) > 1 else ""
+            f_tds.append(
+                f"<td{span_attr}{cls_attr}>{_html.escape(str(txt), quote=True)}</td>"
+            )
+        footer_html = f"<tfoot><tr>{''.join(f_tds)}</tr></tfoot>"
+
+    return (
+        '<div class="aegis-table-wrap">'
+        '<table class="aegis-table">'
+        f"{caption_html}"
+        f"<thead><tr>{head_html}</tr></thead>"
+        f"<tbody>{''.join(body_rows)}</tbody>"
+        f"{footer_html}"
+        "</table></div>"
+    )
+
+
+def render_animated_table(
+    df,
+    caption: str = "",
+    footer_cells: Optional[list] = None,
+    right_align_cols: Optional[set] = None,
+    severity_cols: tuple = ("Severity", "severity", "Risk"),
+    max_rows: int = 100,
+) -> None:
+    """Render an animated table inside Streamlit if available."""
+    html_table = build_animated_table_html(
+        df,
+        caption=caption,
+        footer_cells=footer_cells,
+        right_align_cols=right_align_cols,
+        severity_cols=severity_cols,
+        max_rows=max_rows,
+    )
+    if not html_table:
+        return
+    try:
+        import streamlit as st
+        st.markdown(html_table, unsafe_allow_html=True)
     except ImportError:
         pass
 

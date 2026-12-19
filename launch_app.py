@@ -14,8 +14,6 @@ import socket
 import subprocess
 import sys
 import time
-import tkinter
-import tkinter.messagebox
 import urllib.request
 
 # pywebview is a mandatory runtime dependency (pip install pywebview)
@@ -92,23 +90,25 @@ def start_streamlit(port: int) -> subprocess.Popen:
 # Health-check
 # ---------------------------------------------------------------------------
 
-def wait_for_server(port: int, timeout: int = 30) -> bool:
+def wait_for_server(port: int, timeout: int = 30, poll_interval: float = 1.0) -> bool:
     """
     Poll http://127.0.0.1:<port>/_stcore/health with urllib.request.urlopen
-    (timeout=1) at 1-second intervals up to `timeout` iterations.
+    (timeout=1) up to `timeout` seconds.
     Catch ALL exceptions (urllib.error.URLError, OSError, etc.) and treat as
     "not ready yet" (continue loop).
     Return True on first HTTP 200; return False after all attempts fail.
     """
     url = f"http://127.0.0.1:{port}/_stcore/health"
-    for _ in range(timeout):
+    interval = max(0.05, float(poll_interval))
+    attempts = max(1, int(round(timeout / interval)))
+    for _ in range(attempts):
         try:
             with urllib.request.urlopen(url, timeout=1) as resp:
                 if resp.status == 200:
                     return True
         except Exception:
             pass
-        time.sleep(1)
+        time.sleep(interval)
     return False
 
 
@@ -163,9 +163,12 @@ def main() -> None:
     atexit.register(_shutdown)
 
     print(f"[NIDS Launcher] Waiting for Streamlit server...")
-    ready = wait_for_server(port, timeout=30)
+    ready = wait_for_server(port, timeout=30, poll_interval=0.25)
     if not ready:
-        # Show error before giving up
+        # Show error before giving up (lazy import keeps normal startup fast)
+        import tkinter
+        import tkinter.messagebox
+
         root = tkinter.Tk()
         root.withdraw()
         tkinter.messagebox.showerror(

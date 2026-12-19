@@ -13,7 +13,7 @@ Requirements covered: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6
 """
 
 import streamlit as st
-from src.dashboard.theme import inject_soc_css, style_plotly_fig
+from src.dashboard.theme import inject_soc_css, style_plotly_fig, render_animated_table
 
 from src.dashboard.utils.model_utils import (
     MSG_NO_MODELS,
@@ -127,12 +127,20 @@ if report_text:
     st.subheader("Per-Class Metrics")
     class_df = build_per_class_table(report_text)
     if not class_df.empty:
-        st.dataframe(
+        _footer = None
+        if len(class_df.columns) == 4:
+            _footer = [
+                (f"Macro Avg (Accuracy {metrics['accuracy']:.2f})", 1),
+                (f"{metrics['precision']:.2f}", 1, True),
+                (f"{metrics['recall']:.2f}", 1, True),
+                (f"{metrics['f1']:.2f}", 1, True),
+            ]
+        render_animated_table(
             class_df,
-            use_container_width=True,
-            hide_index=True,
-            # column_config enables ascending/descending sort on header click
-            # (Streamlit st.dataframe supports this natively)
+            caption=f"Per-class test evaluation metrics for {algorithm}.",
+            footer_cells=_footer,
+            right_align_cols={"precision", "recall", "f1-score"},
+            max_rows=50,
         )
     else:
         st.warning("Could not parse per-class metrics from the classification report.")
